@@ -697,7 +697,6 @@ EXPORT_SYMBOL(sprd_agdsp_access_disable);
 
 static const struct of_device_id agdsp_pd_of_match[] = {
 	{ .compatible = "sprd,agdsp-pd" },
-	{ .compatible = "unisoc,agdsp-access" },
 	{ },
 };
 

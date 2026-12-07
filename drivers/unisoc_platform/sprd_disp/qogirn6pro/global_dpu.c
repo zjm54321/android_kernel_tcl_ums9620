@@ -55,20 +55,6 @@ static const u32 dpi_clk_src[] = {
 };
 
 static struct reset_control *ctx_reset, *vau_reset;
-static struct dpu_syscon_rst {
-	struct regmap *regmap;
-	u32 reg;
-	u32 mask;
-} ctx_reset_sc, vau_reset_sc;
-
-static void dpu_syscon_pulse(struct dpu_syscon_rst *sc)
-{
-	if (!sc->regmap || IS_ERR(sc->regmap))
-		return;
-	regmap_update_bits(sc->regmap, sc->reg, sc->mask, sc->mask);
-	udelay(10);
-	regmap_update_bits(sc->regmap, sc->reg, sc->mask, 0);
-}
 
 static struct clk *val_to_clk(struct dpu_clk_context *ctx, u32 val)
 {
@@ -253,7 +239,7 @@ static int dpu_clk_init(struct dpu_context *ctx)
 		if (ret)
 			pr_warn("set dpi clk source failed\n");
 
-		/* Refresh cached rate from HW after vpu_pw_off->vpu_pw_on resets 0x30110078 to 0 */
+		/* VPU power cycling resets the DPI clock register (0x30110078). */
 		(void)clk_get_rate(clk_ctx->clk_dpu_dpi);
 		ret = clk_set_rate(clk_ctx->clk_dpu_dpi, ctx->vm.pixelclock);
 		if (ret)
@@ -335,36 +321,17 @@ static int dpu_glb_parse_dt(struct dpu_context *ctx,
 		struct device_node *np)
 {
 	struct platform_device *pdev = of_find_device_by_node(np);
-	unsigned int syscon_args[2];
 
 	ctx_reset = devm_reset_control_get(&pdev->dev, "dpu_ctx_rst");
 	if (IS_ERR(ctx_reset)) {
-		ctx_reset_sc.regmap = syscon_regmap_lookup_by_phandle_args(np,
-				"reset-syscon", 2, syscon_args);
-		if (IS_ERR(ctx_reset_sc.regmap)) {
-			pr_warn("read ctx_reset failed\n");
-			ctx_reset_sc.regmap = NULL;
-		} else {
-			ctx_reset_sc.reg = syscon_args[0];
-			ctx_reset_sc.mask = syscon_args[1];
-			pr_info("dpu ctx_reset via reset-syscon reg=0x%x mask=0x%x\n",
-				ctx_reset_sc.reg, ctx_reset_sc.mask);
-		}
+		pr_warn("read ctx_reset failed\n");
+		return PTR_ERR(ctx_reset);
 	}
 
 	vau_reset = devm_reset_control_get(&pdev->dev, "dpu_vau_rst");
 	if (IS_ERR(vau_reset)) {
-		vau_reset_sc.regmap = syscon_regmap_lookup_by_phandle_args(np,
-				"vau_reset-syscon", 2, syscon_args);
-		if (IS_ERR(vau_reset_sc.regmap)) {
-			pr_warn("read vau_reset failed\n");
-			vau_reset_sc.regmap = NULL;
-		} else {
-			vau_reset_sc.reg = syscon_args[0];
-			vau_reset_sc.mask = syscon_args[1];
-			pr_info("dpu vau_reset via vau_reset-syscon reg=0x%x mask=0x%x\n",
-				vau_reset_sc.reg, vau_reset_sc.mask);
-		}
+		pr_warn("read vau_reset failed\n");
+		return PTR_ERR(vau_reset);
 	}
 
 	clk_dpuvsp_eb =
@@ -404,7 +371,6 @@ int dpu_r6p0_glb_enable(struct dpu_context *ctx)
 	ret = clk_prepare_enable(clk_dpuvsp_disp_eb);
 	if (ret) {
 		pr_err("enable clk_dpuvsp_disp_eb failed!\n");
-		clk_disable_unprepare(clk_dpuvsp_eb);
 		return ret;
 	}
 
@@ -417,20 +383,16 @@ static void dpu_glb_enable(struct dpu_context *ctx)
 
 static void dpu_glb_disable(struct dpu_context *ctx)
 {
-	if (!IS_ERR_OR_NULL(vau_reset)) {
+	if (!IS_ERR(vau_reset)) {
 		reset_control_assert(vau_reset);
 		udelay(10);
 		reset_control_deassert(vau_reset);
-	} else {
-		dpu_syscon_pulse(&vau_reset_sc);
 	}
 
-	if (!IS_ERR_OR_NULL(ctx_reset)) {
+	if (!IS_ERR(ctx_reset)) {
 		reset_control_assert(ctx_reset);
 		udelay(10);
 		reset_control_deassert(ctx_reset);
-	} else {
-		dpu_syscon_pulse(&ctx_reset_sc);
 	}
 
 	clk_disable_unprepare(clk_dpuvsp_disp_eb);
@@ -439,20 +401,16 @@ static void dpu_glb_disable(struct dpu_context *ctx)
 
 static void dpu_reset(struct dpu_context *ctx)
 {
-	if (!IS_ERR_OR_NULL(ctx_reset)) {
+	if (!IS_ERR(ctx_reset)) {
 		reset_control_assert(ctx_reset);
 		udelay(10);
 		reset_control_deassert(ctx_reset);
-	} else {
-		dpu_syscon_pulse(&ctx_reset_sc);
 	}
 
-	if (!IS_ERR_OR_NULL(vau_reset)) {
+	if (!IS_ERR(vau_reset)) {
 		reset_control_assert(vau_reset);
 		udelay(10);
 		reset_control_deassert(vau_reset);
-	} else {
-		dpu_syscon_pulse(&vau_reset_sc);
 	}
 }
 

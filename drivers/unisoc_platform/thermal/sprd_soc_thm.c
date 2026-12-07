@@ -192,7 +192,6 @@ static int virtual_thm_remove(struct platform_device *pdev)
 
 static const struct of_device_id virtual_thermal_of_match[] = {
 	{ .compatible = "sprd,virtual-thermal" },
-	{ .compatible = "virtual-thermal" },
 	{},
 };
 

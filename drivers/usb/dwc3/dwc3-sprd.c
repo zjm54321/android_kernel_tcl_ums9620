@@ -1349,8 +1349,6 @@ static int dwc3_sprd_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	regmap_np = of_find_compatible_node(NULL, NULL, "sprd,ump962x-syscon");
-	if (!regmap_np)
-		regmap_np = of_find_compatible_node(NULL, NULL, "sprd,sc27xx-syscon");
 	if (!regmap_np) {
 		dev_info(dev, "unable to get syscon node\n");
 	} else {
@@ -1369,26 +1367,12 @@ static int dwc3_sprd_probe(struct platform_device *pdev)
 	sdwc->pmu_apb = syscon_regmap_lookup_by_phandle(dev->of_node,
 							"sprd,syscon-pmu-apb");
 	if (IS_ERR(sdwc->pmu_apb)) {
-		struct device_node *pmu_np = of_find_node_by_path("/soc/syscon@64910000");
-		if (pmu_np) {
-			sdwc->pmu_apb = syscon_node_to_regmap(pmu_np);
-			of_node_put(pmu_np);
-		}
-	}
-	if (IS_ERR(sdwc->pmu_apb)) {
 		dev_err(dev, "failed to map pmu apb registers (via syscon)\n");
 		sdwc->pmu_apb = NULL;
 	}
 
 	sdwc->ipa_apb = syscon_regmap_lookup_by_phandle(dev->of_node,
 						       "sprd,syscon-ipa-apb");
-	if (IS_ERR(sdwc->ipa_apb)) {
-		struct device_node *ipa_np = of_find_node_by_path("/soc/syscon@25000000");
-		if (ipa_np) {
-			sdwc->ipa_apb = syscon_node_to_regmap(ipa_np);
-			of_node_put(ipa_np);
-		}
-	}
 	if (IS_ERR(sdwc->ipa_apb)) {
 		dev_err(dev, "failed to map ipa apb registers (via syscon)\n");
 		sdwc->ipa_apb = NULL;
@@ -1628,15 +1612,17 @@ static int dwc3_sprd_probe(struct platform_device *pdev)
 			 sdwc->id_state == DWC3_ID_GROUND ? "HOST" : "DEVICE");
 	}
 
-	sdwc->gpiod_pme_wakeup = devm_gpiod_get_index(dev, "pme-wakeup", 0, GPIOD_IN);
+	sdwc->gpiod_pme_wakeup =
+		devm_gpiod_get_optional(dev, "pme-wakeup", GPIOD_IN);
 	if (IS_ERR(sdwc->gpiod_pme_wakeup)) {
-		dev_info(dev, "no pme-wakeup gpio in DT, continuing without wakeup irq.\n");
-		sdwc->gpiod_pme_wakeup = NULL;
-		sdwc->support_suspend = false;
-	} else {
-		sdwc->support_suspend = true;
+		ret = dev_err_probe(dev, PTR_ERR(sdwc->gpiod_pme_wakeup),
+				    "failed to get pme-wakeup GPIO\n");
+		goto err_extcon_id;
+	}
+	if (sdwc->gpiod_pme_wakeup) {
 		sdwc->wakeup_irq = gpiod_to_irq(sdwc->gpiod_pme_wakeup);
 		if (sdwc->wakeup_irq < 0) {
+			ret = sdwc->wakeup_irq;
 			dev_warn(dev, "cannot get usb wakeup irq.\n");
 			goto err_extcon_id;
 		}
@@ -1651,6 +1637,7 @@ static int dwc3_sprd_probe(struct platform_device *pdev)
 			goto err_extcon_id;
 		}
 		enable_irq_wake(sdwc->wakeup_irq);
+		sdwc->support_suspend = true;
 	}
 
 	sdwc->audio_nb.notifier_call = dwc3_sprd_audio_notifier;

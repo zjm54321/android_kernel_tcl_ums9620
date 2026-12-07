@@ -338,9 +338,9 @@ static bool is_lowv_chip(void)
 	}
 
 	lowv = of_get_property(hwf, "lowv", NULL);
-	pr_debug("get lowv peoperty: %s\n", lowv);
+	pr_debug("get lowv peoperty: %s\n", lowv ? lowv : "<null>");
 
-	if (!strcmp(lowv, "false"))
+	if (!lowv || !strcmp(lowv, "false"))
 		return false;
 
 	return true;

@@ -570,7 +570,6 @@ static int ump9620_regulator_remove(struct platform_device *pdev)
 
 static const struct of_device_id ump9620_regulator_match[] = {
 	{ .compatible = "sprd,ump9620-regulator" },
-	{ .compatible = "sprd,ump962x-regulator" },
 	{},
 };
 MODULE_DEVICE_TABLE(of, ump9620_regulator_match);

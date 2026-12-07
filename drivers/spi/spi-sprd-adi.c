@@ -823,10 +823,6 @@ static const struct of_device_id sprd_adi_of_match[] = {
 		.compatible = "sprd,ums9620-adi",
 		.data = &ums9620_data,
 	},
-	{
-		.compatible = "sprd,qogirn6pro-adi",
-		.data = &ums9620_data,
-	},
 	{ },
 };
 MODULE_DEVICE_TABLE(of, sprd_adi_of_match);

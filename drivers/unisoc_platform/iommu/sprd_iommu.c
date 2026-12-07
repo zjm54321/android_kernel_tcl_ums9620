@@ -1012,10 +1012,13 @@ int sprd_iommu_map_v2(struct device *dev, struct sprd_iommu_map_data *data,
 
 	spin_lock_irqsave(&iommu_dev->pgt_lock, flag);
 
-	if (buftype == SPRD_IOMMU_BUFTYPE_CARVEOUT)
+	if (data->table) {
+		table = data->table;
+	} else if (buftype == SPRD_IOMMU_BUFTYPE_CARVEOUT) {
 		ret = sprd_iommu_carveout_get_sg(data->buf, &table);
-	else
+	} else {
 		ret = sprd_iommu_get_sg(data->buf, &table);
+	}
 	if (ret || table == NULL) {
 		IOMMU_ERR("%s get sg error, buf %p size 0x%zx ret %d table %p\n",
 			  iommu_dev->init_data->name,

@@ -1115,8 +1115,6 @@ static int sprd_ssphy_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	regmap_np = of_find_compatible_node(NULL, NULL, "sprd,ump962x-syscon");
-	if (!regmap_np)
-		regmap_np = of_find_compatible_node(NULL, NULL, "sprd,sc27xx-syscon");
 	if (!regmap_np) {
 		dev_warn(dev, "unable to get syscon node\n");
 	} else {
@@ -1144,13 +1142,6 @@ static int sprd_ssphy_probe(struct platform_device *pdev)
 
 	phy->pmu_apb = syscon_regmap_lookup_by_phandle(dev->of_node,
 						       "sprd,syscon-pmu-apb");
-	if (IS_ERR(phy->pmu_apb)) {
-		struct device_node *pmu_np = of_find_node_by_path("/soc/syscon@64910000");
-		if (pmu_np) {
-			phy->pmu_apb = syscon_node_to_regmap(pmu_np);
-			of_node_put(pmu_np);
-		}
-	}
 	if (IS_ERR(phy->pmu_apb)) {
 		dev_err(dev, "failed to map pmu-apb registers (via syscon)\n");
 		return PTR_ERR(phy->pmu_apb);
@@ -1232,7 +1223,7 @@ static int sprd_ssphy_probe(struct platform_device *pdev)
 		sprd_ssphy_init(&phy->phy);
 	}
 
-	/* select the IPA_SYS USB controller (25100000.dwc3, matching stock T508N) */
+	/* select the IPA_SYS USB controller */
 	reg = msk = MASK_AON_APB_USB20_CTRL_MUX_REG;
 	ret |= regmap_update_bits(phy->aon_apb, REG_AON_APB_AON_SOC_USB_CTRL,
 			 msk, reg);

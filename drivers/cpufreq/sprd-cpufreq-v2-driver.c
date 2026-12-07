@@ -3,7 +3,6 @@
 #define pr_fmt(fmt) "sprd-apcpu-dvfs: " fmt
 
 #include "sprd-cpufreq-v2.h"
-#include <linux/ctype.h>
 #include <linux/delay.h>
 #include <linux/jiffies.h>
 #include <linux/nvmem-consumer.h>
@@ -49,21 +48,6 @@ static int sprd_cluster_info(u32 cpu_idx)
 
 	ret = of_parse_phandle_with_args(cpu_np, "sprd,freq-domain",
 					 "#freq-domain-cells", 0, &args);
-	if (ret) {
-		struct device_node *cpufreq_np =
-			of_parse_phandle(cpu_np, "cpufreq-data-v1", 0);
-
-		if (cpufreq_np) {
-			size_t len = strlen(cpufreq_np->name);
-
-			index = -EINVAL;
-			if (len && isdigit(cpufreq_np->name[len - 1]))
-				index = cpufreq_np->name[len - 1] - '0';
-			of_node_put(cpufreq_np);
-			of_node_put(cpu_np);
-			return index;
-		}
-	}
 	of_node_put(cpu_np);
 	if (ret)
 		return -EINVAL;
@@ -400,19 +384,6 @@ static int sprd_cpufreq_init(struct cpufreq_policy *policy)
 						 "#freq-domain-cells",
 						 policy->cpus);
 	if (ret < 0) {
-		u32 mask = 0;
-		unsigned int c;
-
-		if (!of_property_read_u32(cluster->node, "sprd,cluster-cpumask", &mask) &&
-		    mask) {
-			cpumask_clear(policy->cpus);
-			for_each_possible_cpu(c)
-				if (mask & BIT(c))
-					cpumask_set_cpu(c, policy->cpus);
-			ret = 0;
-		}
-	}
-	if (ret < 0) {
 		pr_err("cpufreq cluster cpumask error");
 		goto unlock_ret;
 	}
@@ -705,8 +676,8 @@ static int sprd_cluster_temp_init(struct cluster_info *cluster)
 	INIT_DELAYED_WORK(&cluster->temp_work, sprd_cpufreq_temp_work_func);
 
 	if (of_property_read_string(cluster->node, "sprd,thmzone-names", &cluster->tz_name)) {
-		cluster->tz_name = (cluster->id == 0) ? "apcpu0-thmzone" : "apcpu1-thmzone";
-		pr_info("cluster %u uses fallback thmzone %s\n", cluster->id, cluster->tz_name);
+		pr_err("get cluster %u thmzone name error\n", cluster->id);
+		return -EINVAL;
 	}
 
 	for (i = 0; i < num / sizeof(u32); i++) {
@@ -873,17 +844,12 @@ static int sprd_cluster_ops_init(struct cluster_info *cluster)
 static struct device_node *sprd_cluster_node_init(u32 cpu_idx)
 {
 	struct device *cpu_dev;
-	struct device_node *node;
 
 	cpu_dev = get_cpu_device(cpu_idx);
 	if (!cpu_dev)
 		return NULL;
 
-	node = of_parse_phandle(cpu_dev->of_node, "sprd,freq-domain", 0);
-	if (!node)
-		node = of_parse_phandle(cpu_dev->of_node, "cpufreq-data-v1", 0);
-
-	return node;
+	return of_parse_phandle(cpu_dev->of_node, "sprd,freq-domain", 0);
 }
 
 static int sprd_cluster_info_init(struct cluster_info *clusters)
