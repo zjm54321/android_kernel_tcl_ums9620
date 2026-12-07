@@ -63,6 +63,7 @@ int sprd_crtc_iommu_map(struct device *dev,
 		return 0;
 
 	dma_buf = sprd_gem->base.import_attach->dmabuf;
+	iommu_data.table = sprd_gem->sgtb;
 	iommu_data.buf = dma_buf->priv;
 	iommu_data.iova_size = dma_buf->size;
 	iommu_data.ch_type = SPRD_IOMMU_FM_CH_RW;

@@ -171,6 +171,7 @@ struct gsp_core {
  * @enable:	gsp enable
  * @disable:	gsp disable
  * @intercept:	get gsp dst sign_fd
+ * @intercept_sized:	get gsp dst sign_fd with a per-job userspace stride
  * @dump:	print the value of the Gsp register
  * @reset:	gsp reset
  * @reg_set:	base fence class
@@ -192,6 +193,7 @@ struct gsp_core_ops {
 	void (*disable)(struct gsp_core *core);
 
 	int __user *(*intercept)(void __user *arg, int index);
+	int __user *(*intercept_sized)(void __user *arg, int index, size_t stride);
 	void (*dump)(struct gsp_core *core);
 	void (*reset)(struct gsp_core *core);
 	int (*devset)(struct device *drm_gsp[GSP_MAX_NUM], struct device *gspdev);

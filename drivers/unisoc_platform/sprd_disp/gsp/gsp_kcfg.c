@@ -4,6 +4,7 @@
  */
 
 #include <linux/dma-buf.h>
+#include <linux/errno.h>
 #include <linux/list.h>
 #include <linux/slab.h>
 #include <linux/sprd_iommu.h>
@@ -153,6 +154,7 @@ void gsp_kcfg_reinit(struct gsp_kcfg *kcfg)
 
 	kcfg->async = false;
 	kcfg->pulled = false;
+	kcfg->user_cfg_size = 0;
 
 	INIT_LIST_HEAD(&kcfg->list);
 	INIT_LIST_HEAD(&kcfg->link);
@@ -328,7 +330,9 @@ int __user *gsp_kcfg_ufd_intercept(struct gsp_kcfg *kcfg,
 	struct gsp_core *core = NULL;
 
 	core = gsp_kcfg_to_core(kcfg);
-	if (core->ops)
+	if (core->ops && core->ops->intercept_sized)
+		ufd = core->ops->intercept_sized(arg, index, kcfg->user_cfg_size);
+	else if (core->ops && core->ops->intercept)
 		ufd = core->ops->intercept(arg, index);
 	else
 		GSP_ERR("no core ops: intercept\n");
@@ -363,6 +367,7 @@ int gsp_kcfg_list_fill(struct gsp_kcfg_list *kl, void __user *arg)
 	}
 
 	for_each_kcfg_from_kl(kcfg, kl) {
+		kcfg->user_cfg_size = kl->size / kl->num;
 		if (index == kl->num - 1)
 			last = true;
 		if (last == true) {
@@ -642,8 +647,9 @@ int gsp_kcfg_iommu_map(struct gsp_kcfg *kcfg)
 			continue;
 		}
 
-		if ((strcmp(dmabuf->exp_name, "system") &&
-		     strcmp(dmabuf->exp_name, "system-uncached"))) {
+		if (strcmp(dmabuf->exp_name, "system") &&
+		    strcmp(dmabuf->exp_name, "system-uncached") &&
+		    strcmp(dmabuf->exp_name, "ion_dma_buf")) {
 			GSP_DEBUG("layer[%d] no need to iommu map\n", gsp_layer_to_type(layer));
 			if (!strcmp(dmabuf->exp_name, "uncached_carveout_mm")) {
 				GSP_DEBUG("layer[%d] use cma buffer", gsp_layer_to_type(layer));
@@ -655,13 +661,18 @@ int gsp_kcfg_iommu_map(struct gsp_kcfg *kcfg)
 				phy_addr = sg_phys(buffer->sg_table->sgl);
 			}
 
-			if (!phy_addr)
-				goto exit;
+			if (!phy_addr) {
+				ret = -EINVAL;
+				goto done;
+			}
 			gsp_layer_addr_set(layer, phy_addr);
 
 			continue;
 		}
 
+		ret = gsp_layer_dmabuf_map(layer, core->dev);
+		if (ret)
+			goto done;
 		ret = gsp_layer_iommu_map(layer, core->dev);
 		if (ret)
 			goto done;
@@ -695,13 +706,17 @@ void gsp_kcfg_iommu_unmap(struct gsp_kcfg *kcfg)
 		if (IS_ERR_OR_NULL(dmabuf))
 			continue;
 
-		if ((strcmp(dmabuf->exp_name, "system") &&
-		     strcmp(dmabuf->exp_name, "system-uncached"))) {
+		if (strcmp(dmabuf->exp_name, "system") &&
+		    strcmp(dmabuf->exp_name, "system-uncached") &&
+		    strcmp(dmabuf->exp_name, "ion_dma_buf")) {
 			GSP_DEBUG("layer[%d] no need to iommu unmap\n",
 				gsp_layer_to_type(layer));
 			continue;
 		}
 
+		if (!layer->mem_data.map.table)
+			continue;
 		gsp_layer_iommu_unmap(layer, core->dev);
+		gsp_layer_dmabuf_unmap(layer);
 	}
 }

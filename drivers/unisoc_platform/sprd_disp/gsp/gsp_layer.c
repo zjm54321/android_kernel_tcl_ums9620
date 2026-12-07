@@ -5,6 +5,7 @@
 
 #include <linux/dma-direction.h>
 #include <linux/dma-buf.h>
+#include <linux/dma-mapping.h>
 #include <linux/sprd_iommu.h>
 #include <linux/ion.h>
 #include <drm/gsp_cfg.h>
@@ -212,6 +213,7 @@ void gsp_layer_dmabuf_unmap(struct gsp_layer *layer)
 int gsp_layer_dmabuf_map(struct gsp_layer *layer, struct device *dev)
 {
 	int ret = -1;
+	int mask_ret;
 	struct gsp_buf *buf = NULL;
 	struct gsp_buf_map *map = NULL;
 	struct dma_buf_attachment *attachment = NULL;
@@ -220,6 +222,12 @@ int gsp_layer_dmabuf_map(struct gsp_layer *layer, struct device *dev)
 
 	buf = gsp_layer_to_buf(layer);
 	map = gsp_layer_to_buf_map(layer);
+
+	mask_ret = dma_coerce_mask_and_coherent(dev, DMA_BIT_MASK(64));
+	if (mask_ret) {
+		GSP_ERR("failed to set 64-bit dma mask: %d\n", mask_ret);
+		return mask_ret;
+	}
 
 	attachment = dma_buf_attach(buf->dmabuf, dev);
 	if (IS_ERR_OR_NULL(attachment)) {
@@ -254,7 +262,7 @@ done:
 int gsp_layer_iommu_map(struct gsp_layer *layer, struct device *dev)
 {
 	int ret = -1;
-	struct sprd_iommu_map_data iommu_data;
+	struct sprd_iommu_map_data iommu_data = {};
 	struct gsp_buf *buf = NULL;
 
 	/* this buf has been assigned when kcfg get dmabuf
@@ -263,14 +271,24 @@ int gsp_layer_iommu_map(struct gsp_layer *layer, struct device *dev)
 	buf = gsp_layer_to_buf(layer);
 	ret = gsp_layer_buf_verify(buf);
 	if (ret) {
+		ret = -EINVAL;
 		GSP_ERR("layer[%d] buf is invalidate\n",
 			gsp_layer_to_type(layer));
 		goto done;
 	}
 
+	if (!layer->mem_data.map.table) {
+		GSP_ERR("layer[%d] has no mapped dma-buf attachment\n",
+			gsp_layer_to_type(layer));
+		ret = -EINVAL;
+		goto done;
+	}
+	/* Failed maps must not leave userspace addresses for teardown to unmap. */
+	gsp_layer_addr_put(layer);
 	iommu_data.buf = buf->dmabuf->priv;
 	iommu_data.iova_size = buf->size;
 	iommu_data.ch_type = SPRD_IOMMU_FM_CH_RW;
+	iommu_data.table = layer->mem_data.map.table;
 	ret = sprd_iommu_map(dev, &iommu_data);
 	if (ret) {
 		GSP_ERR("get dma buffer address failed\n");

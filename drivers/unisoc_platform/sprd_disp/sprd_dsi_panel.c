@@ -1216,6 +1216,12 @@ int sprd_panel_parse_lcddtb(struct device_node *lcd_node,
 	else
 		info->mode.height_mm = 121;
 
+	/* TCL T508N 3.5" 320x480 panel is physically ~49x74mm (2:3), not 68x121mm (9:16) */
+	if (info->mode.width_mm == 68 && info->mode.height_mm == 121) {
+		info->mode.width_mm = 49;
+		info->mode.height_mm = 74;
+	}
+
 	rc = of_property_read_u32(lcd_node, "sprd,esd-check-enable", &val);
 	if (!rc)
 		info->esd_check_en = val;
@@ -1489,6 +1495,9 @@ static int sprd_panel_probe(struct mipi_dsi_device *slave)
 	if (!oled_bl_node) {
 		bl_node = of_parse_phandle(slave->dev.of_node,
 					"sprd,backlight", 0);
+		if (!bl_node)
+			bl_node = of_find_compatible_node(NULL, NULL,
+					"sprd,qogirn6pro-backlight");
 		if (bl_node) {
 			panel->backlight = of_find_backlight_by_node(bl_node);
 			of_node_put(bl_node);

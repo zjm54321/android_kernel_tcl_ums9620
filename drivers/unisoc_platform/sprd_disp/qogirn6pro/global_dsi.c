@@ -22,11 +22,17 @@ static struct clk *clk_dpuvsp_eb;
 static struct clk *clk_dpuvsp_disp_eb;
 
 static struct reset_control *ctx_reset, *s_ctx_reset;
+static struct dsi_syscon_rst {
+	struct regmap *regmap;
+	u32 reg;
+	u32 mask;
+} ctx_reset_sc;
 
 static int dsi_glb_parse_dt(struct dsi_context *ctx,
 		struct device_node *np)
 {
 	struct platform_device *pdev = of_find_device_by_node(np);
+	unsigned int syscon_args[2];
 
 	clk_dsi0_eb =
 		of_clk_get_by_name(np, "clk_dsi0_eb");
@@ -65,8 +71,17 @@ static int dsi_glb_parse_dt(struct dsi_context *ctx,
 
 	ctx_reset = devm_reset_control_get(&pdev->dev, "dsi_rst");
 	if (IS_ERR(ctx_reset)) {
-		pr_warn("read ctx_reset failed\n");
-		return PTR_ERR(ctx_reset);
+		ctx_reset_sc.regmap = syscon_regmap_lookup_by_phandle_args(np,
+				"reset-syscon", 2, syscon_args);
+		if (IS_ERR(ctx_reset_sc.regmap)) {
+			pr_warn("read ctx_reset failed\n");
+			ctx_reset_sc.regmap = NULL;
+		} else {
+			ctx_reset_sc.reg = syscon_args[0];
+			ctx_reset_sc.mask = syscon_args[1];
+			pr_info("dsi ctx_reset via reset-syscon reg=0x%x mask=0x%x\n",
+				ctx_reset_sc.reg, ctx_reset_sc.mask);
+		}
 	}
 
 	return 0;
@@ -198,10 +213,16 @@ static void dsi_s_glb_disable(struct dsi_context *ctx)
 
 static void dsi_reset(struct dsi_context *ctx)
 {
-	if (!IS_ERR(ctx_reset)) {
+	if (!IS_ERR_OR_NULL(ctx_reset)) {
 		reset_control_assert(ctx_reset);
 		udelay(10);
 		reset_control_deassert(ctx_reset);
+	} else if (ctx_reset_sc.regmap) {
+		regmap_update_bits(ctx_reset_sc.regmap, ctx_reset_sc.reg,
+				ctx_reset_sc.mask, ctx_reset_sc.mask);
+		udelay(10);
+		regmap_update_bits(ctx_reset_sc.regmap, ctx_reset_sc.reg,
+				ctx_reset_sc.mask, 0);
 	}
 }
 

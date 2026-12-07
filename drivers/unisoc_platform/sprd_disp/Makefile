@@ -1,4 +1,4 @@
-BSP_MODULE_DISP_VERSION ?= ums9621
+BSP_MODULE_DISP_VERSION ?= ums9620
 
 #SPDX-FileCopyrightText: 2020 Unisoc (Shanghai) Technologies Co.Ltd
 #SPDX-License-Identifier: GPL-2.0-only

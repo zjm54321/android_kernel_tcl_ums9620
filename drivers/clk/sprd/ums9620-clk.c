@@ -3531,7 +3531,7 @@ static const struct clk_parent_data dispc0_dpi_parents[] = {
 	{ .fw_name = "dphy-416m7" },
 };
 static SPRD_COMP_CLK_DATA_OFFSET(dispc0_dpi, "dispc0-dpi", dispc0_dpi_parents, 0x7c,
-			    0, 3, 0, 4, 0);
+			    0, 3, 0, 4, UMS9620_MUX_FLAG);
 
 static struct sprd_clk_common *ums9620_dpu_vsp_clk[] = {
 	/* address base is 0x30110000 */

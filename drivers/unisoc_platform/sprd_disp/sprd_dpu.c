@@ -205,6 +205,8 @@ static void sprd_dpu_cleanup_fb(struct sprd_crtc *crtc,
 			DRM_INFO("cannot find node by name sysdump-uboot, free logo_reserved\n");
 		}
 
+		/* Match stock 5.4: keep logo_reserved (0xb0000000..0xb0200000) reserved */
+		keep_buf_reserved = true;
 		if (keep_buf_reserved)
 			return;
 
@@ -478,7 +480,8 @@ void sprd_dpu_stop(struct sprd_dpu *dpu)
 
 	if (ctx->wb_configed) {
 		ctx->need_wb_work = false;
-		cancel_work_sync(&ctx->wb_work);
+		if (ctx->wb_work.func)
+			cancel_work_sync(&ctx->wb_work);
 	}
 
 	down(&ctx->lock);

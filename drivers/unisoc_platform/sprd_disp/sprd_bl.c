@@ -6,14 +6,22 @@
 #define pr_fmt(fmt) "sprd-backlight: " fmt
 
 #include <linux/backlight.h>
+#include <linux/delay.h>
+#include <linux/gpio/consumer.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/pwm.h>
+#include <linux/spinlock.h>
 
 #include "sprd_bl.h"
 #include "sprd_dpu.h"
 #include "sysfs/sysfs_display.h"
+
+static struct gpio_desc *lcm_backlight;
+static int old_brightness = -1;
+static int new_brightness;
+static DEFINE_SPINLOCK(bl_spinlock);
 
 void sprd_backlight_normalize_map(struct backlight_device *bd, u16 *level)
 {
@@ -73,6 +81,51 @@ static int sprd_pwm_backlight_update(struct backlight_device *bd)
 	    bd->props.fb_blank != FB_BLANK_UNBLANK ||
 	    bd->props.state & BL_CORE_FBBLANK)
 		level = 0;
+
+	/* TCL T508N 1-wire GPIO pulse backlight (lcm_backlight-gpio = GPIO 10) */
+	if (!IS_ERR_OR_NULL(lcm_backlight)) {
+		unsigned long flags;
+		int gpio_val = gpiod_get_value(lcm_backlight);
+		int i, pulses;
+
+		if (level == 0) {
+			gpiod_direction_output(lcm_backlight, 0);
+			return 0;
+		}
+		if (old_brightness == -1) {
+			old_brightness = 13;
+			return 0;
+		}
+		if (gpio_val == 0) {
+			msleep(50);
+			spin_lock_irqsave(&bl_spinlock, flags);
+			for (i = 0; i < level; i++) {
+				udelay(100);
+				gpiod_direction_output(lcm_backlight, 0);
+				udelay(100);
+				gpiod_direction_output(lcm_backlight, 1);
+			}
+			spin_unlock_irqrestore(&bl_spinlock, flags);
+			old_brightness = level;
+			return 0;
+		}
+		new_brightness = level;
+		if (old_brightness != level) {
+			pulses = (level > old_brightness) ?
+				 (level - old_brightness) :
+				 (level + 16 - old_brightness);
+			spin_lock_irqsave(&bl_spinlock, flags);
+			for (i = 0; i < pulses; i++) {
+				udelay(100);
+				gpiod_direction_output(lcm_backlight, 0);
+				udelay(100);
+				gpiod_direction_output(lcm_backlight, 1);
+			}
+			spin_unlock_irqrestore(&bl_spinlock, flags);
+		}
+		old_brightness = new_brightness;
+		return 0;
+	}
 
 	pwm_get_state(bl->pwm, &state);
 	if (level > 0) {
@@ -248,6 +301,13 @@ static int sprd_backlight_probe(struct platform_device *pdev)
 			dev_err(&pdev->dev, "failed to calc default brightness level\n");
 			return -EINVAL;
 		}
+	}
+
+	lcm_backlight = devm_gpiod_get_optional(&pdev->dev, "lcm_backlight", GPIOD_ASIS);
+	if (IS_ERR(lcm_backlight)) {
+		dev_warn(&pdev->dev, "devm_gpiod_get lcm_backlight failed:%ld\n",
+			 PTR_ERR(lcm_backlight));
+		lcm_backlight = NULL;
 	}
 
 	bd->props.state &= ~BL_CORE_FBBLANK;

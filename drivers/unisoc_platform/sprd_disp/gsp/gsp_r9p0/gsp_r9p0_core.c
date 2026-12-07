@@ -2346,10 +2346,28 @@ int gsp_r9p0_core_release(struct gsp_core *c)
 int gsp_r9p0_core_copy_cfg(struct gsp_kcfg *kcfg,
 			void *arg, int index)
 {
-	struct gsp_r9p0_cfg_user *cfg_user_arr = NULL;
 	struct gsp_r9p0_cfg_user *cfg_user;
 	struct gsp_r9p0_cfg *cfg = NULL;
+	size_t stride;
 	int icnt = 0;
+
+	BUILD_BUG_ON(offsetof(struct gsp_r9p0_cfg_user, misc) != 732);
+	BUILD_BUG_ON(sizeof(struct gsp_r9p0_cfg_user) != R9P0_NATIVE_CFG_USER_SIZE);
+	BUILD_BUG_ON(sizeof(struct gsp_r9p0_misc_cfg) != 17168);
+	BUILD_BUG_ON(sizeof(struct gsp_r9p0_misc_cfg_user) != 17168);
+	BUILD_BUG_ON(offsetof(struct gsp_r9p0_misc_cfg, hdr10_para) != 32);
+	BUILD_BUG_ON(offsetof(struct gsp_r9p0_misc_cfg_user, hdr10_para) != 32);
+	BUILD_BUG_ON(R9P0_IMGL_NUM != 2);
+	BUILD_BUG_ON(sizeof(struct gsp_r9p0_hdr10_cfg) != 8568);
+	BUILD_BUG_ON(offsetof(struct gsp_r9p0_hdr10_cfg,
+		hdr_regamma_lut_table) != R9P0_LEGACY_HDR_SIZE);
+	BUILD_BUG_ON(sizeof_field(struct gsp_r9p0_hdr10_cfg,
+		hdr_regamma_lut_table) != 4096);
+	BUILD_BUG_ON(sizeof(struct gsp_r9p0_hdr10_cfg) -
+		sizeof_field(struct gsp_r9p0_hdr10_cfg,
+		hdr_regamma_lut_table) != R9P0_LEGACY_HDR_SIZE);
+	BUILD_BUG_ON(32 + R9P0_IMGL_NUM * R9P0_LEGACY_HDR_SIZE != R9P0_LEGACY_MISC_SIZE);
+	BUILD_BUG_ON(732 + R9P0_LEGACY_MISC_SIZE != R9P0_LEGACY_CFG_USER_SIZE);
 
 	gsp_r9p0_layer_num = 0;
 
@@ -2364,8 +2382,10 @@ int gsp_r9p0_core_copy_cfg(struct gsp_kcfg *kcfg,
 		return -1;
 	}
 
-	cfg_user_arr = (struct gsp_r9p0_cfg_user *)arg;
-	cfg_user = &cfg_user_arr[index];
+	stride = kcfg->user_cfg_size;
+	if (!gsp_r9p0_cfg_size_valid(stride))
+		return -EINVAL;
+	cfg_user = (struct gsp_r9p0_cfg_user *)((u8 *)arg + index * stride);
 
 	cfg = (struct gsp_r9p0_cfg *)kcfg->cfg;
 
@@ -2404,8 +2424,18 @@ int gsp_r9p0_core_copy_cfg(struct gsp_kcfg *kcfg,
 		   sizeof(struct gsp_r9p0_des_layer_params));
 	gsp_layer_set_filled(&cfg->ld1.common);
 
-	memcpy(&cfg->misc, &cfg_user->misc,
-		   sizeof(struct gsp_r9p0_misc_cfg));
+	if (stride == R9P0_LEGACY_CFG_USER_SIZE) {
+		const u8 *misc = (const u8 *)&cfg_user->misc;
+
+		memset(&cfg->misc, 0, sizeof(cfg->misc));
+		memcpy(&cfg->misc, misc, 32);
+		for (icnt = 0; icnt < R9P0_IMGL_NUM; icnt++)
+			memcpy(&cfg->misc.hdr10_para[icnt],
+				misc + 32 + icnt * R9P0_LEGACY_HDR_SIZE,
+				R9P0_LEGACY_HDR_SIZE);
+	} else {
+		memcpy(&cfg->misc, &cfg_user->misc, sizeof(cfg->misc));
+	}
 
 	gsp_r9p0_core_cfg_print(cfg);
 
@@ -2413,17 +2443,20 @@ int gsp_r9p0_core_copy_cfg(struct gsp_kcfg *kcfg,
 
 }
 
-int __user *gsp_r9p0_core_intercept(void __user *arg, int index)
+int __user *gsp_r9p0_core_intercept(void __user *arg, int index, size_t stride)
 {
-	struct gsp_r9p0_cfg_user  __user *cfgs = NULL;
+	struct gsp_r9p0_cfg_user __user *cfg;
 
-	cfgs = (struct gsp_r9p0_cfg_user __user *)arg;
+	if (IS_ERR_OR_NULL(arg) || index < 0 ||
+		!gsp_r9p0_cfg_size_valid(stride))
+		return NULL;
+	cfg = (struct gsp_r9p0_cfg_user __user *)((u8 __user *)arg +
+		index * stride);
 
-	return &cfgs[index].ld1.common.sig_fd;
+	return &cfg->ld1.common.sig_fd;
 }
 
 void gsp_r9p0_core_reset(struct gsp_core *core)
 {
 
 }
-
