@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+/ {
+	reserved_memory: reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		logo_reserved: logobuffer@b0000000 {
+			reg = <0x0 0xb0000000 0x0 0x200000>;
+		};
+
+		ddrbist_reserved: ddrbist-mem@80000000 {
+			reg = <0x0 0x80000000 0x0 0x1000>;
+		};
+
+		sysdump_reserved: sysdumpinfo-mem@80001000 {
+			reg = <0x0 0x80001000 0x0 0x1000>;
+		};
+
+		pdbg_reserved: pdbg-mem@80002000 {
+			reg = <0x0 0x80002000 0x0 0x1000>;
+		};
+
+		smem_reserved: sipc_reserved: sipc-mem@87800000 {
+			reg = <0x0 0x87800000 0x0 0x800000>;
+		};
+
+		cp_reserved: cp-modem@88000000 {
+			reg = <0x0 0x88000000 0x0 0x1d000000>;
+		};
+
+		iq_reserved: iq-mem@aa000000 {
+			compatible = "sprd,iq-mem";
+			reg = <0x0 0xaa000000 0x0 0x4000000>;
+		};
+
+		ch_ddr_reserved: ch_reserved: ch_ddr@ae600000 {
+			reg = <0x0 0xae600000 0x0 0x300000>;
+		};
+
+		audio_reserved: audio-mem@af700000 {
+			reg = <0x0 0xaf700000 0x0 0x300000>;
+		};
+
+		audiodsp_reserved: audiodsp-mem@afa00000 {
+			reg = <0x0 0xafa00000 0x0 0x600000>;
+		};
+
+		uboot_reserved: sysdump-uboot@b5000000 {
+			reg = <0x0 0xb5000000 0x0 0x1000000>;
+		};
+
+		uboot_log_reserved: uboot_log-mem@bbe80000 {
+			reg = <0x0 0xbbe80000 0x0 0x80000>;
+		};
+
+		sml_reserved: sml-mem@bd000000 {
+			reg = <0x0 0xbd000000 0x0 0x40000>;
+		};
+
+		tos_reserved: tos-mem@bd040000 {
+			reg = <0x0 0xbd040000 0x0 0x3fc0000>;
+		};
+
+		tos_shm_reserved: sh_reserved: sh-mem@c3000000 {
+			reg = <0x0 0xc3000000 0x0 0x100000>;
+		};
+
+		cma_reserved: cma_share: cma_share@f0000000 {
+			compatible = "shared-dma-pool";
+			reg = <0x0 0xf0000000 0x0 0x3000000>;
+			reusable;
+			linux,cma-default;
+		};
+
+		dptx_hdcp_reserved: dptx_hdcp@fff10000 {
+			reg = <0x0 0xfff10000 0x0 0x60000>;
+		};
+
+		rebootescrow@fff70000 {
+			reg = <0x0 0xfff70000 0x0 0x10000>;
+			no-map;
+		};
+
+		pstore_reserved: ramoops@fff80000 {
+			compatible = "ramoops";
+			reg = <0x0 0xfff80000 0x0 0x40000>;
+			record-size = <0x8000>;
+			console-size = <0x8000>;
+			pmsg-size = <0x8000>;
+		};
+	};
+};

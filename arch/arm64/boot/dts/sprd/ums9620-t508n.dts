@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * TCL T508N (OT5), based on the Unisoc UMS9620 base DTS.
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/thermal/thermal.h>
+#include "ums9620/ums9620.dtsi"
+#include "ump9620/ump9620.dtsi"
+#include "ump9621/ump9621.dtsi"
+#include "ump9622/ump9622.dtsi"
+#include "trusty/ums9620.dtsi"
+#include "reserved-memory/ums9620-t508n.dtsi"
+#include "battery/battery-common.dtsi"
+#include "thermal/ntc-common.dtsi"
+#include "sound/fe-be.dtsi"
+#include "sound/virtual-devices.dtsi"
+
+/ {
+	model = "Unisoc UMS9620-base Board";
+	compatible = "sprd,ums9620";
+	sprd,sc-id = "ums9620 1000 1000";
+
+	aliases {
+		serial0 = &uart0;
+		serial1 = &uart1;
+		serial2 = &uart2;
+		serial3 = &uart3;
+		i2c0 = &i2c0;
+		i2c1 = &i2c1;
+		i2c2 = &i2c2;
+		i2c3 = &i2c3;
+		i2c4 = &i2c4;
+		i2c5 = &i2c5;
+		i2c6 = &i2c6;
+		i2c7 = &i2c7;
+		i2c8 = &i2c8;
+		i2c9 = &i2c9;
+		spi0 = &spi0;
+		spi1 = &spi1;
+		spi2 = &spi2;
+		spi4 = &adi_bus;
+		serdes0 = &serdes0;
+		serdes1 = &serdes1;
+		pmic_efuse0 = &ump9620_efuse;
+		pmic_efuse1 = &ump9621_efuse;
+		mmc0 = &sdio3;
+		mmc1 = &sdio0;
+		mmc2 = &sdio1;
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x2 0x00000000>;
+	};
+
+	chosen: chosen {
+		stdout-path = "serial1:115200n8";
+		bootargs = "earlycon=sprd_serial,0x20210000,115200n8 console=ttyS1,115200n8 loop.max_part=7 loglevel=1 init=/init root=/dev/ram0 rw printk.devkmsg=on dummy_hcd.num=0 pcie_ports=compat swiotlb=1 androidboot.init_fatal_panic=true kfence.sample_interval=0";
+	};
+
+	pwm_backlight: backlight {
+		compatible = "sprd,gpio-1wire-backlight";
+		gpios = <&ap_gpio 10 GPIO_ACTIVE_HIGH>;
+		default-brightness-level = <128>;
+		max-brightness = <255>;
+	};
+
+	dmabuf: dmabuf {
+		compatible = "sprd,dmabuf";
+	};
+
+	firmware {
+		android {
+			compatible = "android,firmware";
+			vbmeta {
+				compatible = "android,vbmeta";
+				parts = "vbmeta,boot,vendor_boot,dtbo,nr_modem,nr_phy,l_agdsp,pm_sys";
+			};
+		};
+	};
+
+	rebootescrow@0 {
+		compatible = "pmem-region";
+		reg = <0x0 0xfff70000 0x0 0x00010000>;
+	};
+
+	extcon_gpio: extcon-gpio {
+		compatible = "linux,extcon-usb-gpio";
+		vbus-gpio = <&pmic_eic 0 GPIO_ACTIVE_HIGH>;
+	};
+
+	/* OT5 has board, PA and charger thermistors only. */
+	/delete-node/ pa5g-sensor;
+};
+
+&thm_zone {
+	/delete-node/ pa5g-thmzone;
+};
+
+&aon {
+	keypad: keypad@1b0000 {
+		compatible = "sprd,sc9860-keypad";
+		reg = <0x1b0000 0x1000>;
+		interrupts = <GIC_SPI 28 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&aonapb_gate CLK_KPD_EB>, <&aonapb_gate CLK_KPD_RTC_EB>;
+		clock-names = "enable", "rtc";
+		status = "disabled";
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&uart1 {
+	status = "okay";
+};
+
+&uart2 {
+	status = "okay";
+};
+
+&uart3 {
+	status = "okay";
+};
+
+&dpu {
+	sprd,logo-memory = <&logo_reserved>;
+	status = "okay";
+};
+
+&iommu_dispc {
+	status = "okay";
+};
+
+&dsi {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	panel: panel@0 {
+		compatible = "sprd,generic-mipi-panel";
+		reg = <0>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&dphy_out>;
+			};
+		};
+	};
+};
+
+&panel {
+	sprd,backlight = <&pwm_backlight>;
+	reset-gpio = <&ap_gpio 11 GPIO_ACTIVE_HIGH>;
+};
+
+&dphy {
+	status = "okay";
+};
+
+&vpu_pd_top {
+	status = "okay";
+};
+
+&agdsp_domain {
+	status = "okay";
+};
+
+&sound_vbc_v4_sprd_codec {
+	sprd,syscon-agcp-ahb = <&audcp_glb_regs>;
+};
+
+&voice_trigger_irq {
+	status = "okay";
+};
+
+&power_debug {
+	memory-region = <&pdbg_reserved>;
+	status = "okay";
+};
+
+&ufs {
+	status = "disabled";
+};
+
+/* Match T508N AGDSP audio-mem@af700000 carveout (1 MiB above ums9620-2h10's 0xaf600000). */
+/ {
+	audio-mem-mgr {
+		sprd,ddr32-dma = <0xaf700000 0x200000>;
+		sprd,ddr32-dspmemdump = <0xaf900000 0x80000>;
+		sprd,cmdaddr = <0xaf980000 0x400>;
+		sprd,smsg-addr = <0xaf980400 0xa10>;
+		sprd,shmaddr-aud-str = <0xaf980e10 0x400>;
+		sprd,shmaddr-dsp-vbc = <0xaf981210 0x1400>;
+		sprd,shmaddr-nxp = <0xaf982610 0x400>;
+		sprd,shmaddr-dsp-smartpa = <0xaf982a10 0x1000>;
+		sprd,shmaddr-reg-dump = <0xaf983a10 0x400>;
+	};
+};
+
+&vpu_pd_top {
+	status = "okay";
+};
+
+&vpu_pd_enc0 {
+	status = "okay";
+};
+
+&vpu_pd_enc1 {
+	status = "okay";
+};
+
+&vpu_pd_dec {
+	status = "okay";
+};
+
+&vpu_enc0 {
+	status = "okay";
+};
+
+&iommu_vpuenc0 {
+	status = "okay";
+};
+
+&vpu_enc1 {
+	status = "okay";
+};
+
+&iommu_vpuenc1 {
+	status = "okay";
+};
+
+&vpu_dec {
+	status = "okay";
+};
+
+&iommu_vpudec {
+	status = "okay";
+};
+
+&jpg {
+	status = "okay";
+};
+
+&iommu_jpg {
+	status = "okay";
+};

@@ -1,0 +1,674 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/clock/sprd,ums9620-clk.h>
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+
+/ {
+	model = "Spreadtrum OT5 Board";
+	compatible = "sprd,OT5";
+	sprd,sc-id = "ums9620 OT5 1000";
+	sprd,board_id = <0x2700>;
+};
+
+#include "lcd/lcd_st7365p_sitronix_mipi_fhd.dtsi"
+
+&{/} {
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		key-volumedown {
+			label = "Volume Down Key";
+			linux,code = <KEY_VOLUMEDOWN>;
+			gpios = <&ap_gpio 50 GPIO_ACTIVE_LOW>;
+			debounce-interval = <2>;
+			wakeup-source;
+		};
+
+		key-volumeup {
+			label = "Volume Up Key";
+			linux,code = <KEY_VOLUMEUP>;
+			gpios = <&pmic_eic 4 GPIO_ACTIVE_HIGH>;
+			debounce-interval = <2>;
+			wakeup-source;
+		};
+
+		key-power {
+			label = "Power Key";
+			linux,code = <KEY_POWER>;
+			gpios = <&pmic_eic 1 GPIO_ACTIVE_LOW>;
+			debounce-interval = <2>;
+			wakeup-source;
+		};
+
+		key-sos {
+			label = "SOS Key";
+			linux,code = <0x94>;
+			gpios = <&ap_gpio 127 GPIO_ACTIVE_LOW>;
+			debounce-interval = <2>;
+			wakeup-source;
+		};
+	};
+
+	sprd_uid: sprd-uid {
+		compatible = "sprd,uid";
+		nvmem-cells = <&uid_start>, <&uid_end>;
+		nvmem-cell-names = "uid_start", "uid_end";
+	};
+
+	sprd_marlin3: sprd-marlin3 {
+		compatible = "unisoc,marlin3lite_sdio";
+		m2-wakeup-ap-gpios = <&ap_gpio 128 GPIO_ACTIVE_LOW>;
+		reset-gpios = <&ap_gpio 172 GPIO_ACTIVE_LOW>;
+		enable-gpios = <&ap_gpio 171 GPIO_ACTIVE_LOW>;
+		m2-to-ap-irq-gpios = <&ap_gpio 173 GPIO_ACTIVE_LOW>;
+		xtal-26m-clk-type = "TCXO";
+		avdd12-supply = <&vddwcn>;
+		avdd33-supply = <&vddwifipa>;
+		dcxo18-supply = <&vddsim2>;
+		clocks = <&aonapb_gate CLK_AUX0>, <&ext_32k>,
+			 <&aonapb_gate CLK_AUX0_EB>;
+		clock-names = "clk_32k", "source", "enable";
+		extcon = <&sdio1>;
+		sdhci-name = <&sdio1>;
+		sprd,syscon-pmu-apb = <&pmu_apb_regs>;
+		sprd,btwf-file-name = "/dev/block/by-name/wcnmodem";
+		sprd,gnss-file-name = "/vendor/firmware/gnssmodem.bin";
+		adma-tx;
+		adma-rx;
+		avdd12-parent-bound-chip = <0x224c 0x1 0x0 0x1>;
+		avdd12-bound-wbreq = <0x22c8 0x800 0x0 0x800>;
+		avdd33-bound-wbreq = <0x22cc 0x8 0x0 0x8>;
+
+		wlan {
+			compatible = "sprd,sc2355-sdio-wifi";
+		};
+
+		gnss {
+			compatible = "sprd,gnss";
+		};
+
+		sprd-mtty {
+			compatible = "sprd,mtty";
+			sprd,name = "ttyBT";
+		};
+	};
+};
+
+&adi_bus {
+	sprd,hw-channels = <2 0x20cc>, <9 0x2074>, <11 0x2054>, <13 0xa180>,
+			   <15 0xa054>, <17 0xa1a0>, <19 0xa044>, <21 0xa0e8>,
+			   <23 0x244c>, <25 0xa074>, <27 0x2044>, <30 0x2020>,
+			   <32 0x217c>, <33 0x2188>, <34 0x21b8>, <35 0x21ac>;
+};
+
+&bat {
+	charge-full-design-microamp-hours = <0x2d3e08>;
+	charge-term-current-microamp = <0xea60>;
+	constant-charge-voltage-max-microvolt = <0x432380>;
+	factory-internal-resistance-micro-ohms = <0x29fe0>;
+	voltage-min-design-microvolt = <0x34ba70>;
+	fast-charge-threshold-microvolt = <0x3e8fa0>;
+	fullbatt-voltage = <0x423d08>;
+	fullbatt-current = <0x1d4c0>;
+	first-fullbatt-current = <0x249f0>;
+	fullbatt-track-end-vol = <0x418958>;
+	fullbatt-track-end-cur = <0x1fbd0>;
+	first-calib-voltage = <0x36a060>;
+	first-calib-capacity = <0x32>;
+	batt-ovp-threshold-microvolt = <4800000>;
+	ir-cv-offset-microvolt = <0x186a0>;
+	ir-rc-micro-ohms = <0x4e20>;
+	ir-us-upper-limit-microvolt = <0x44aa20>;
+	ocv-capacity-celsius = <25>;
+	ocv-capacity-table-0 = <
+		0x428f10 100  0x416248 95  0x407400 90  0x3f9558 85
+		0x3ec268 80   0x3dff18 75  0x3d4398 70  0x3ca370 65
+		0x3c0b18 60   0x3b5380 55  0x3abb28 50  0x3a5d68 45
+		0x3a1718 40   0x39dc80 35  0x39b188 30  0x397ad8 25
+		0x393488 20   0x38d2e0 15  0x3859c8 10  0x381f30  5
+		0x33e140  0
+	>;
+	voltage-temp-table = <
+		0x10f0fe 0x320  0xf4010 0x352  0xd963e 0x384
+		0xbfcb6  0x3b6  0xa7e0e 0x3e8  0x920cc 0x41a
+		0x7e630  0x44c  0x6ce94 0x47e  0x5d99e 0x4b0
+		0x504f6  0x4e2  0x44cf0 0x514  0x3af48 0x546
+		0x328b6  0x578  0x2b5ac 0x5aa  0x253aa 0x5dc
+		0x20058  0x60e  0x1b968 0x640  0x17dfe 0x672
+	>;
+	capacity-temp-table = <50 99 25 100 10 100 0 91 (-10) 79>;
+	resistance-temp-table = <50 51 25 100 10 299 0 484 (-10) 527>;
+	charge-sdp-current-microamp = <500000 500000>;
+	charge-dcp-current-microamp = <1000000 1000000>;
+	charge-cdp-current-microamp = <1000000 1000000>;
+	charge-unknown-current-microamp = <1000000 1000000>;
+	cap-calib-energy-density-ocv-table = <0x331df0 0x39fbc0 0x3f52f0 0x426030>;
+	cap-track-energy-density-ocv-table = <0x33e140 0x38cb10>;
+	dcp-jeita-temp-table = <
+		0x3e8 0x3e8 0x00000 0x432380
+		0x44c 0x44c 0x8d9a0 0x432380
+		0x5aa 0x5aa 0xf4240 0x432380
+		0x60e 0x5dc 0xf4240 0x3e8fa0
+	>;
+	sdp-jeita-temp-table = <
+		0x3e8 0x3e8 0x00000 0x432380
+		0x44c 0x44c 0x7a120 0x432380
+		0x5aa 0x5aa 0x7a120 0x432380
+		0x60e 0x5dc 0x7a120 0x3e8fa0
+	>;
+	cdp-jeita-temp-table = <
+		0x3e8 0x3e8 0x00000 0x432380
+		0x44c 0x44c 0x8d9a0 0x432380
+		0x5aa 0x5aa 0xf4240 0x432380
+		0x60e 0x5dc 0xf4240 0x3e8fa0
+	>;
+	unknown-jeita-temp-table = <
+		0x3e8 0x3e8 0x00000 0x432380
+		0x44c 0x44c 0x8d9a0 0x432380
+		0x5aa 0x5aa 0xf4240 0x432380
+		0x60e 0x5dc 0xf4240 0x3e8fa0
+	>;
+	status = "okay";
+};
+
+&cm {
+	cm-name = "battery";
+	cm-poll-mode = <2>;
+	cm-poll-interval = <15000>;
+	cm-battery-stat = <2>;
+	cm-fullbatt-vchkdrop-ms = <30000>;
+	cm-fullbatt-vchkdrop-volt = <60000>;
+	cm-fullbatt-capacity = <100>;
+	cm-cp-taper-current = <1000000>;
+	cm-chargers = "bq2560x_charger";
+	cm-fuel-gauge = "sc27xx-fgu";
+	cm-battery-cold = <200>;
+	cm-battery-cold-in-minus;
+	cm-battery-hot = <800>;
+	cm-battery-temp-diff = <100>;
+	cm-charging-max = <0x1b77400>;
+	cm-discharging-max = <0x2932e0>;
+	cm-wdt-interval = <60>;
+	cm-shutdown-voltage = <0x2f4d60>;
+	cm-tickle-time-out = <1500>;
+	cm-one-cap-time = <30>;
+	cm-charge-voltage-max = <0x632ea0>;
+	cm-fast-charge-voltage-max = <0xa037a0>;
+	cm-flash-charge-voltage-max = <0xb71b00>;
+	cm-charge-voltage-drop = <0xaae60>;
+	cm-fast-charge-voltage-drop = <0xaae60>;
+	cm-flash-charge-voltage-drop = <0xf4240>;
+	cm-cap-remap-table = <1 2 3  2 3 2  98 99 2  99 100 3>;
+	monitored-battery = <&bat>;
+	cm-keep-awake;
+	phys = <&ssphy>;
+	pd-extcon-enable;
+	extcon = <&pmic_typec>, <&pmic_pd>;
+	status = "okay";
+};
+
+&pmic_fgu {
+	monitored-battery = <&bat>;
+	sprd,calib-resistance-micro-ohms = <0x12f2>;
+	sprd,comp-resistance-mohm = <11>;
+	phys = <&ssphy>;
+	sprd,relax-counter-threshold = <0x244>;
+	sprd,relax-current-threshold = <30>;
+	sprd,capacity-sleep-calibration;
+	sprd,capacity-charge-cycle;
+	sprd,basp;
+};
+
+&pmic_fchg {
+	sprd,input-voltage-microvolt = <5000000>;
+	status = "okay";
+};
+
+/* The common DTSI supplies the stock ADC channels and NTC lookup tables. */
+&tboard_thermistor {
+	status = "okay";
+};
+
+&pa_thermistor {
+	status = "okay";
+};
+
+&chg_thermistor {
+	status = "okay";
+};
+
+&bd_thmzone {
+	thermal-sensors = <&tboard_thermistor>;
+};
+
+&pa_thmzone {
+	thermal-sensors = <&pa_thermistor>;
+};
+
+&chg_thmzone {
+	thermal-sensors = <&chg_thermistor>;
+};
+
+&keypad {
+	linux,repeat;
+	wakeup-source;
+	sprd,support_long_key;
+	keypad,num-rows = <5>;
+	keypad,num-columns = <6>;
+	debounce-interval = <10>;
+	linux,keymap = <
+		0x00000002 0x0002006c 0x0003009e 0x00040005 0x00050009
+		0x0100008b 0x01020067 0x01030004 0x01040007 0x0105000a
+		0x030000a9 0x0302001c 0x03030003 0x03040006 0x03050008
+		0x04000069 0x0402006a 0x0403020a 0x0404000b 0x0405020b
+	>;
+	status = "okay";
+};
+
+&pin_controller {
+	pinctrl-names = "gpio_4", "gpio_5", "gpio_6", "gpio_7", "gpio_8",
+			"gpio_22", "gpio_24", "gpio_25", "gpio_26", "gpio_124",
+			"gpio_9", "gpio_43", "gpio_44", "gpio_49", "gpio_125",
+			"gpio_55", "gpio_56";
+	pinctrl-0 = <&gpio_4>;
+	pinctrl-1 = <&gpio_5>;
+	pinctrl-2 = <&gpio_6>;
+	pinctrl-3 = <&gpio_7>;
+	pinctrl-4 = <&gpio_8>;
+	pinctrl-5 = <&gpio_22>;
+	pinctrl-6 = <&gpio_24>;
+	pinctrl-7 = <&gpio_25>;
+	pinctrl-8 = <&gpio_26>;
+	pinctrl-9 = <&gpio_124>;
+	pinctrl-10 = <&gpio_9>;
+	pinctrl-11 = <&gpio_43>;
+	pinctrl-12 = <&gpio_44>;
+	pinctrl-13 = <&gpio_49>;
+	pinctrl-14 = <&gpio_125>;
+	pinctrl-15 = <&gpio_55>;
+	pinctrl-16 = <&gpio_56>;
+
+	gpio_4: simclk1 {
+		pins = "QOGIRN6PRO_SIMCLK1";
+		function = "func4";
+	};
+
+	gpio_5: simda1 {
+		pins = "QOGIRN6PRO_SIMDA1";
+		function = "func4";
+	};
+
+	gpio_6: simrst1 {
+		pins = "QOGIRN6PRO_SIMRST1";
+		function = "func4";
+	};
+
+	gpio_7: keyin0 {
+		pins = "QOGIRN6PRO_KEYIN0";
+		function = "func4";
+	};
+
+	gpio_8: keyin1 {
+		pins = "QOGIRN6PRO_KEYIN1";
+		function = "func4";
+	};
+
+	gpio_22: sd0_clk {
+		pins = "QOGIRN6PRO_SD0_CLK";
+		function = "func4";
+	};
+
+	gpio_24: emmc_cmd {
+		pins = "QOGIRN6PRO_EMMC_CMD";
+		function = "func4";
+	};
+
+	gpio_25: emmc_d6 {
+		pins = "QOGIRN6PRO_EMMC_D6";
+		function = "func4";
+	};
+
+	gpio_26: emmc_d7 {
+		pins = "QOGIRN6PRO_EMMC_D7";
+		function = "func4";
+	};
+
+	gpio_124: keyout1 {
+		pins = "QOGIRN6PRO_KEYOUT1";
+		function = "func4";
+	};
+
+	gpio_9: keyin2 {
+		pins = "QOGIRN6PRO_KEYIN2";
+		function = "func4";
+	};
+
+	gpio_43: keyin3 {
+		pins = "QOGIRN6PRO_CMRST4";
+		function = "func4";
+	};
+
+	gpio_44: keyin4 {
+		pins = "QOGIRN6PRO_CMRST5";
+		function = "func4";
+	};
+
+	gpio_49: keyin5 {
+		pins = "QOGIRN6PRO_CMPD4";
+		function = "func4";
+	};
+
+	gpio_125: keyout0 {
+		pins = "QOGIRN6PRO_KEYOUT0";
+		function = "func4";
+	};
+
+	gpio_55: keyout3 {
+		pins = "QOGIRN6PRO_SCL8";
+		function = "func4";
+	};
+
+	gpio_56: keyout4 {
+		pins = "QOGIRN6PRO_SDA8";
+		function = "func4";
+	};
+};
+
+&i2c0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	sensor_main: sensor-main@6e {
+		compatible = "sprd,sensor-main";
+		reg = <0x6e>;
+		clocks = <&mm_clk CLK_SENSOR0>, <&mm_gate CLK_SENSOR0_EN>,
+			 <&g5l_pll CLK_TGPLL_96M>, <&g5l_pll CLK_TGPLL_64M>,
+			 <&g5l_pll CLK_TGPLL_51M2>, <&g5l_pll CLK_TGPLL_48M>,
+			 <&ext_26m>;
+		clock-names = "clk_src", "sensor_eb", "clk_96m", "clk_64m",
+			      "clk_51m2", "clk_48m", "clk_26m";
+		vddio-supply = <&vddcamio>;
+		vddcama-supply = <&vddcama0>;
+		vddcamd-supply = <&vddcamd0>;
+		reset-gpios = <&ap_gpio 39 GPIO_ACTIVE_HIGH>;
+		power-down-gpios = <&ap_gpio 45 GPIO_ACTIVE_HIGH>;
+		sprd,phyid = <0>;
+		csi = <&csi0>;
+		power-domains = <&mm_domain>;
+	};
+};
+
+&i2c1 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	sensor_sub: sensor-sub@20 {
+		compatible = "sprd,sensor-sub";
+		reg = <0x20>;
+		clocks = <&mm_clk CLK_SENSOR1>, <&mm_gate CLK_SENSOR1_EN>,
+			 <&g5l_pll CLK_TGPLL_96M>, <&g5l_pll CLK_TGPLL_64M>,
+			 <&g5l_pll CLK_TGPLL_51M2>, <&g5l_pll CLK_TGPLL_48M>,
+			 <&ext_26m>;
+		clock-names = "clk_src", "sensor_eb", "clk_96m", "clk_64m",
+			      "clk_51m2", "clk_48m", "clk_26m";
+		vddio-supply = <&vddcamio>;
+		vddcama-supply = <&vddcama1>;
+		vddcamd-supply = <&vddcamio>;
+		reset-gpios = <&ap_gpio 40 GPIO_ACTIVE_HIGH>;
+		power-down-gpios = <&ap_gpio 46 GPIO_ACTIVE_HIGH>;
+		sprd,phyid = <1>;
+		csi = <&csi1>;
+		power-domains = <&mm_domain>;
+	};
+};
+
+&i2c3 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	focaltech@38 {
+		compatible = "focaltech,ft6236";
+		reg = <0x38>;
+		interrupt-parent = <&ap_gpio>;
+		interrupts = <13 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&ap_gpio 14 GPIO_ACTIVE_LOW>;
+		touchscreen-size-x = <320>;
+		touchscreen-size-y = <480>;
+	};
+};
+
+&i2c6 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	bq2560x_chg: charger@6b {
+		compatible = "ti,bq2560x_chg";
+		reg = <0x6b>;
+		monitored-battery = <&bat>;
+		irq-gpio = <&ap_gpio 185 GPIO_ACTIVE_LOW>;
+	};
+
+	flash_ic: flash-ic@63 {
+		compatible = "sprd,flash-ocp8137";
+		reg = <0x63>;
+		sprd,flash-ic = <8137>;
+		sprd,torch = <1>;
+		sprd,preflash = <1>;
+		sprd,highlight = <1>;
+		sprd,torch-level = <128>;
+		sprd,preflash-level = <128>;
+		sprd,highlight-level = <128>;
+		sprd,lvfm-enable = <1>;
+		flash-torch-en-gpios = <&ap_gpio 112 GPIO_ACTIVE_HIGH>;
+		flash-chip-en-gpios = <&ap_gpio 119 GPIO_ACTIVE_HIGH>;
+		flash-en-gpios = <&ap_gpio 111 GPIO_ACTIVE_HIGH>;
+		flash-sync-gpios = <&ap_gpio 59 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+&sprd_headset {
+	mic-gpios = <&ap_gpio 62 GPIO_ACTIVE_HIGH>;
+	lr-gpios = <&ap_gpio 61 GPIO_ACTIVE_HIGH>;
+	extcon = <&pmic_typec>;
+	sprd,3pole-adc-threshold = <112>;
+	status = "okay";
+};
+
+&sound_vbc_v4_sprd_codec {
+	sprd,spk-ext-pa-gpio = <&ap_gpio 120 GPIO_ACTIVE_HIGH>;
+	sprd,spk-ext-pa-info = <0 0 4 0>;
+	status = "okay";
+};
+
+&sprd_audio_codec_ana {
+	hp-use-inter-pa = <1>;
+	fixed-sample-rate = <48000 48000 48000>;
+	digital-codec = <&sprd_audio_codec_dig>;
+	set-offset = <0x1000>;
+	clr-offset = <0x2000>;
+	lrdat-sel = <1>;
+	power-domains = <&agdsp_domain>;
+	status = "okay";
+};
+
+&hsphy {
+	vdd-supply = <&vddusb33>;
+	extcon = <&extcon_gpio>;
+	/* Device and host fields of the stock USB2 eye pattern (0x067bd1c0). */
+	sprd,hsphy-tunehsamp = /bits/ 8 <3 3>;
+	sprd,hsphy-tuneeq = /bits/ 8 <0 0>;
+	sprd,hsphy-tfregres = /bits/ 8 <15 15>;
+	status = "okay";
+};
+
+&ssphy {
+	vdd-supply = <&vddusb33>;
+	extcon = <&extcon_gpio>;
+	sprd,ssphy-tunehsamp = /bits/ 8 <3 3>;
+	sprd,ssphy-tuneeq = /bits/ 8 <0 0>;
+	sprd,ssphy-tfregres = /bits/ 8 <15 15>;
+	status = "okay";
+};
+
+&usb {
+	extcon = <&extcon_gpio>, <&pmic_typec>;
+	status = "okay";
+};
+
+&usb3 {
+	extcon = <&extcon_gpio>, <&pmic_typec>;
+	status = "okay";
+};
+
+&pmic_typec {
+	status = "okay";
+};
+
+&pmic_pd {
+	sprd,syscon-aon-apb = <&aon_apb_regs>;
+	status = "okay";
+
+	usb_con: connector {
+		compatible = "usb-c-connector";
+		label = "USB-C";
+		power-role = "dual";
+		try-power-role = "sink";
+		source-pdos = <0x04019028>;
+		sink-pdos = <0x0401912c 0xc0dc213c>;
+		op-sink-microwatt = <10000000>;
+	};
+};
+
+/* The SoC DTSI already matches the stock storage timings and supplies. */
+&sdio3 {
+	status = "okay";
+};
+
+&sdio0 {
+	cd-gpios = <&eic_sync 35 GPIO_ACTIVE_HIGH>;
+	status = "okay";
+};
+
+&sdio1 {
+	status = "okay";
+};
+
+/* T157 / OT5 disables fused-off AI clocks, unused PCIe1, and CP-managed RF/modem rails. */
+&aiapb_gate {
+	status = "disabled";
+};
+
+&ai_clk {
+	status = "disabled";
+};
+
+&ai_dvfs_clk {
+	status = "disabled";
+};
+
+&pcie1 {
+	status = "disabled";
+};
+
+&vddwpa {
+	status = "disabled";
+};
+
+&vddldo0 {
+	status = "disabled";
+};
+
+&vddrf18 {
+	status = "disabled";
+};
+
+&vddrf1v1 {
+	status = "disabled";
+};
+
+&vddrf0v9 {
+	status = "disabled";
+};
+
+&vddldo4 {
+	status = "disabled";
+};
+
+&vddmodem {
+	status = "disabled";
+};
+
+&vddsim0 {
+	status = "disabled";
+};
+
+&vddsim1 {
+	status = "disabled";
+};
+
+&avdd12 {
+	regulator-always-on;
+};
+
+&avdd18 {
+	regulator-always-on;
+};
+
+&vdd28 {
+	regulator-always-on;
+};
+
+&vddldo1 {
+	regulator-always-on;
+};
+
+&vddmm {
+	regulator-always-on;
+};
+
+&iommu_gsp {
+	status = "okay";
+};
+
+&iommu_gsp1 {
+	status = "okay";
+};
+
+&iommu_dispc1 {
+	status = "okay";
+};
+
+&iommu_vdsp_idma {
+	status = "okay";
+};
+
+&iommu_vdsp_msti {
+	status = "okay";
+};
+
+&iommu_vdsp_vdma {
+	status = "okay";
+};
+
+&ddr_dfs {
+	sprd-scene = "boost", "lcdon", "lcdoff", "camlow", "camhigh",
+		     "camveryhigh", "faceid", "top", "boot-opt";
+	sprd-freq = <1244 768 384 1536 1536 1866 1244 1866 1866>;
+};
+
+&chosen {
+	bootargs_ext = "androidboot.hardware=OT5 androidboot.dtbo_idx=0";
+};
