@@ -2233,6 +2233,11 @@ static int sdhci_sprd_remove(struct platform_device *pdev)
 		mmc_wp_remove(host->mmc);
 
 	mmc_ffu_remove(host);
+
+	pm_runtime_get_sync(&pdev->dev);
+	pm_runtime_disable(&pdev->dev);
+	pm_runtime_put_noidle(&pdev->dev);
+
 	sdhci_remove_host(host, 0);
 
 	clk_disable_unprepare(sprd_host->clk_sdio);
