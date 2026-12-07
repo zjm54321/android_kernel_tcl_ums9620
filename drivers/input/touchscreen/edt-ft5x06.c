@@ -1143,6 +1143,9 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client,
 
 	tsdata->reset_gpio = devm_gpiod_get_optional(&client->dev,
 						     "reset", GPIOD_OUT_HIGH);
+	if (!tsdata->reset_gpio)
+		tsdata->reset_gpio = devm_gpiod_get_optional(&client->dev,
+						     "focaltech,reset", GPIOD_OUT_HIGH);
 	if (IS_ERR(tsdata->reset_gpio)) {
 		error = PTR_ERR(tsdata->reset_gpio);
 		dev_err(&client->dev,
@@ -1222,6 +1225,19 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client,
 			     0, tsdata->num_x * 64 - 1, 0, 0);
 	input_set_abs_params(input, ABS_MT_POSITION_Y,
 			     0, tsdata->num_y * 64 - 1, 0, 0);
+
+	{
+		u32 coords[4];
+		if (!of_property_read_u32_array(client->dev.of_node,
+						"focaltech,display-coords",
+						coords, 4) &&
+		    coords[2] > coords[0] && coords[3] > coords[1]) {
+			input_set_abs_params(input, ABS_MT_POSITION_X,
+					     coords[0], coords[2] - 1, 0, 0);
+			input_set_abs_params(input, ABS_MT_POSITION_Y,
+					     coords[1], coords[3] - 1, 0, 0);
+		}
+	}
 
 	touchscreen_parse_properties(input, true, &tsdata->prop);
 
@@ -1414,6 +1430,7 @@ static const struct of_device_id edt_ft5x06_of_match[] = {
 	{ .compatible = "evervision,ev-ft5726", .data = &edt_ft5506_data },
 	/* Note focaltech vendor prefix for compatibility with ft6236.c */
 	{ .compatible = "focaltech,ft6236", .data = &edt_ft6236_data },
+	{ .compatible = "focaltech_ts,fts_ts", .data = &edt_ft6236_data },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, edt_ft5x06_of_match);
