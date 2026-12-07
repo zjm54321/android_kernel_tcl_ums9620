@@ -36,33 +36,6 @@ struct cam_global_ctrl g_camctrl = {
 	0,
 	ISP_MAX_LINE_WIDTH
 };
-
-/* Field addresses retain their native offsets from the original user arg. */
-static unsigned long camioctl_copy_from_user(struct camera_module *module,
-		void *to, const void __user *from, unsigned long size)
-{
-	unsigned long offset;
-
-	if (!module->legacy_54_data)
-		return copy_from_user(to, from, size);
-
-	offset = (unsigned long)from - module->legacy_54_arg;
-	if (offset > module->legacy_54_size ||
-		size > module->legacy_54_size - offset)
-		return size;
-
-	memcpy(to, (const u8 *)module->legacy_54_data + offset, size);
-	return 0;
-}
-
-#define camioctl_get_user(module, value, ptr) ({ \
-	typeof(*(ptr)) __value = 0; \
-	unsigned long __left = camioctl_copy_from_user(module, &__value, \
-		(ptr), sizeof(__value)); \
-	(value) = __left ? 0 : __value; \
-	__left ? -EFAULT : 0; \
-})
-
 /* TBD: need move to cam_ability.c later */
 uint32_t camcore_dcampath_id_convert(uint32_t path_k_id)
 {
@@ -2516,7 +2489,6 @@ static struct cam_ioctl_cmd ioctl_cmds_table[] = {
 	[_IOC_NR(SPRD_IMG_IO_SET_CROP)]             = {SPRD_IMG_IO_SET_CROP,             camioctl_crop_set},
 	[_IOC_NR(SPRD_IMG_IO_SET_FLASH)]            = {SPRD_IMG_IO_SET_FLASH,            camioctl_flash_set},
 	[_IOC_NR(SPRD_IMG_IO_SET_OUTPUT_SIZE)]      = {SPRD_IMG_IO_SET_OUTPUT_SIZE,      camioctl_output_size_set},
-	[_IOC_NR(SPRD_IMG_IO_SET_ZOOM_MODE)]        = {SPRD_IMG_IO_SET_ZOOM_MODE,        camioctl_zoom_mode_set},
 	[_IOC_NR(SPRD_IMG_IO_SET_SENSOR_IF)]        = {SPRD_IMG_IO_SET_SENSOR_IF,        camioctl_sensor_if_set},
 	[_IOC_NR(SPRD_IMG_IO_SET_FRAME_ADDR)]       = {SPRD_IMG_IO_SET_FRAME_ADDR,       camioctl_frame_addr_set},
 	[_IOC_NR(SPRD_IMG_IO_PATH_FRM_DECI)]        = {SPRD_IMG_IO_PATH_FRM_DECI,        camioctl_frm_deci_set},
@@ -2577,6 +2549,8 @@ static long camcore_ioctl(struct file *file, unsigned int cmd,
 	struct camera_module *module = NULL;
 	struct cam_ioctl_cmd *ioctl_cmd_p = NULL;
 	int nr = _IOC_NR(cmd);
+	if (cmd == _IOW(SPRD_IMG_IO_MAGIC, 27, char[36]))
+		cmd = SPRD_IMG_IO_START_CAPTURE;
 
 	pr_debug("cam ioctl, cmd:0x%x, cmdnum %d\n", cmd, nr);
 
@@ -2587,22 +2561,14 @@ static long camcore_ioctl(struct file *file, unsigned int cmd,
 	}
 
 	if (unlikely(!(nr >= 0 && nr < ARRAY_SIZE(ioctl_cmds_table)))) {
-		pr_warn_ratelimited("cam_core: unsupported cmd_k=0x0 cmd_u=0x%x nr=%d\n",
-			cmd, nr);
+		pr_info("invalid cmd: 0x%xn", cmd);
 		return -EINVAL;
 	}
 
 	ioctl_cmd_p = &ioctl_cmds_table[nr];
-	if (unlikely(!ioctl_cmd_p->cmd_proc)) {
-		pr_debug("cam_core: unimplemented cmd_u=0x%x nr=%d, ignored\n",
-			cmd, nr);
+	if (unlikely((ioctl_cmd_p->cmd != cmd) || (ioctl_cmd_p->cmd_proc == NULL))) {
+		pr_debug("unsupported cmd_k: 0x%x, cmd_u: 0x%x, nr: %d\n", ioctl_cmd_p->cmd, cmd, nr);
 		return 0;
-	}
-	if (unlikely(ioctl_cmd_p->cmd != cmd &&
-		!camioctl_is_legacy_54_cmd(cmd))) {
-		pr_warn_ratelimited("cam_core: unsupported cmd_k=0x%x cmd_u=0x%x nr=%d\n",
-			ioctl_cmd_p->cmd, cmd, nr);
-		return -ENOTTY;
 	}
 
 	mutex_lock(&module->ioctl_lock);
@@ -2611,11 +2577,6 @@ static long camcore_ioctl(struct file *file, unsigned int cmd,
 	*/
 	down_read(&module->grp->switch_recovery_lock);
 	if (cmd == SPRD_IMG_IO_SET_KEY || module->private_key == 1) {
-		if (ioctl_cmd_p->cmd != cmd) {
-			ret = camioctl_prepare_legacy_54_arg(module, cmd, arg);
-			if (ret)
-				goto exit;
-		}
 		ret = ioctl_cmd_p->cmd_proc(module, arg);
 		if (ret) {
 			pr_debug("fail to ioctl cmd:%x, nr:%d, func %ps\n", cmd, nr, ioctl_cmd_p->cmd_proc);
@@ -2626,10 +2587,6 @@ static long camcore_ioctl(struct file *file, unsigned int cmd,
 
 	pr_debug("cam id:%d, %ps, done!\n", module->idx, ioctl_cmd_p->cmd_proc);
 exit:
-	kfree(module->legacy_54_data);
-	module->legacy_54_data = NULL;
-	module->legacy_54_arg = 0;
-	module->legacy_54_size = 0;
 	up_read(&module->grp->switch_recovery_lock);
 	mutex_unlock(&module->ioctl_lock);
 

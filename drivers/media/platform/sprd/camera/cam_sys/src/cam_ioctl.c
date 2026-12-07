@@ -27,210 +27,6 @@ extern g_dbg_raw2frgb_switch;
 })
 
 /* Static Variables Declaration */
-enum cam_legacy_54_size {
-	CAM_LEGACY_54_IMG_SIZE = 2728,
-	CAM_LEGACY_54_IMG_PREFIX = 2128,
-	CAM_LEGACY_54_CAPTURE_SIZE = 20,
-	CAM_LEGACY_54_STATIS_SIZE = 716,
-	CAM_LEGACY_54_RAW_SIZE = 80,
-	CAM_LEGACY_54_ZSL_SIZE = 12,
-	CAM_LEGACY_54_FUNCTION_SIZE = 48,
-};
-
-struct cam_legacy_54_capture {
-	uint32_t type;
-	uint32_t cap_cnt;
-	int64_t timestamp;
-	uint32_t cap_scene;
-} __packed;
-
-struct cam_legacy_54_statis {
-	enum isp_statis_buf_type type;
-	int32_t mfd_array[11][8];
-	int32_t offset_array[11][8];
-	int32_t mfd;
-	uint32_t offset;
-};
-
-struct cam_legacy_54_zsl {
-	uint32_t zsl_num;
-	uint32_t zsk_skip_num;
-	uint32_t need_share_buf;
-};
-
-static bool camioctl_is_legacy_54_cmd(unsigned int cmd)
-{
-	unsigned int nr = _IOC_NR(cmd);
-
-	switch (nr) {
-	case 4:
-	case 5:
-	case 7:
-	case 10:
-	case 11:
-	case 12:
-	case 64:
-	case 65:
-	case 71:
-		return cmd == _IOW(SPRD_IMG_IO_MAGIC, nr,
-			char[CAM_LEGACY_54_IMG_SIZE]);
-	case 27:
-		return cmd == _IOW(SPRD_IMG_IO_MAGIC, nr,
-			char[CAM_LEGACY_54_CAPTURE_SIZE]);
-	case 40:
-		return cmd == _IOW(SPRD_IMG_IO_MAGIC, nr,
-			char[CAM_LEGACY_54_STATIS_SIZE]);
-	case 45:
-		return cmd == _IOR(SPRD_IMG_IO_MAGIC, nr,
-			char[CAM_LEGACY_54_RAW_SIZE]);
-	case 50:
-		return cmd == _IOW(SPRD_IMG_IO_MAGIC, nr,
-			char[CAM_LEGACY_54_ZSL_SIZE]);
-	case 54:
-	case 68:
-	case 69:
-		return cmd == _IOW(SPRD_IMG_IO_MAGIC, nr,
-			char[CAM_LEGACY_54_FUNCTION_SIZE]);
-	default:
-		return false;
-	}
-}
-
-static int camioctl_prepare_legacy_54_arg(struct camera_module *module,
-		unsigned int cmd, unsigned long arg)
-{
-	void __user *user = (void __user *)arg;
-	unsigned long left = 0;
-	size_t size;
-	void *data;
-
-	/*
-	 * These stock table sizes differ, but their handlers consume the
-	 * native 3dnr, auto-3dnr and postproc payloads, respectively.
-	 */
-	switch (cmd) {
-	case _IOW(SPRD_IMG_IO_MAGIC, 68, char[CAM_LEGACY_54_FUNCTION_SIZE]):
-	case _IOW(SPRD_IMG_IO_MAGIC, 69, char[CAM_LEGACY_54_FUNCTION_SIZE]):
-	case _IOW(SPRD_IMG_IO_MAGIC, 71, char[CAM_LEGACY_54_IMG_SIZE]):
-		return 0;
-	}
-
-	BUILD_BUG_ON(sizeof(struct sprd_img_parm) != 2752);
-	BUILD_BUG_ON(offsetof(struct sprd_img_parm, img_statis_info) != 2016);
-	BUILD_BUG_ON(offsetof(struct sprd_legacy_img_statis_info, ltm_info) != 112);
-	BUILD_BUG_ON(sizeof_field(struct sprd_legacy_img_statis_info, ltm_info) != 24);
-	BUILD_BUG_ON(offsetof(struct sprd_img_parm, jpegls_length) != 2152);
-	BUILD_BUG_ON(sizeof(struct sprd_img_capture_param) != 40);
-	BUILD_BUG_ON(offsetof(struct sprd_img_capture_param, timestamp) != 8);
-	BUILD_BUG_ON(offsetof(struct sprd_img_capture_param, opt_frame_fid) != 16);
-	BUILD_BUG_ON(offsetof(struct sprd_img_capture_param, cap_scene) != 20);
-	BUILD_BUG_ON(sizeof(struct cam_legacy_54_capture) != CAM_LEGACY_54_CAPTURE_SIZE);
-	BUILD_BUG_ON(offsetof(struct cam_legacy_54_capture, cap_scene) != 16);
-	BUILD_BUG_ON(sizeof(struct isp_statis_buf_input) != 2092);
-	BUILD_BUG_ON(sizeof(struct cam_legacy_54_statis) != CAM_LEGACY_54_STATIS_SIZE);
-	BUILD_BUG_ON(offsetof(struct cam_legacy_54_statis, offset_array) != 356);
-	BUILD_BUG_ON(offsetof(struct cam_legacy_54_statis, mfd) != 708);
-	BUILD_BUG_ON(sizeof(struct isp_raw_proc_info) != 100);
-	BUILD_BUG_ON(offsetof(struct isp_raw_proc_info, pm_offset) != CAM_LEGACY_54_RAW_SIZE);
-	BUILD_BUG_ON(sizeof(struct sprd_cap_zsl_param) != 20);
-	BUILD_BUG_ON(offsetof(struct sprd_cap_zsl_param, need_share_buf) != 16);
-	BUILD_BUG_ON(sizeof(struct cam_legacy_54_zsl) != CAM_LEGACY_54_ZSL_SIZE);
-	BUILD_BUG_ON(sizeof(struct sprd_img_function_mode) != 56);
-	BUILD_BUG_ON(offsetof(struct sprd_img_function_mode, buf_num) != CAM_LEGACY_54_FUNCTION_SIZE);
-
-	switch (_IOC_NR(cmd)) {
-	case 27:
-		size = sizeof(struct sprd_img_capture_param);
-		break;
-	case 40:
-		size = sizeof(struct isp_statis_buf_input);
-		break;
-	case 45:
-		size = sizeof(struct isp_raw_proc_info);
-		break;
-	case 50:
-		size = sizeof(struct sprd_cap_zsl_param);
-		break;
-	case 54:
-		size = sizeof(struct sprd_img_function_mode);
-		break;
-	default:
-		size = sizeof(struct sprd_img_parm);
-		break;
-	}
-
-	data = kzalloc(size, GFP_KERNEL);
-	if (!data)
-		return -ENOMEM;
-
-	switch (_IOC_NR(cmd)) {
-	case 27: {
-		struct cam_legacy_54_capture legacy;
-		struct sprd_img_capture_param *native = data;
-
-		left = copy_from_user(&legacy, user, sizeof(legacy));
-		if (!left) {
-			memcpy(native, &legacy, 16);
-			native->cap_scene = legacy.cap_scene;
-		}
-		break;
-	}
-	case 40: {
-		struct cam_legacy_54_statis legacy;
-		struct isp_statis_buf_input *native = data;
-		unsigned int t, b;
-
-		left = copy_from_user(&legacy, user, sizeof(legacy));
-		if (!left) {
-			native->type = legacy.type;
-			for (t = 0; t < 11; t++)
-				for (b = 0; b < 8; b++) {
-					native->mfd_array[t][b] = legacy.mfd_array[t][b];
-					native->offset_array[t][b] = legacy.offset_array[t][b];
-				}
-			native->mfd = legacy.mfd;
-			native->offset = legacy.offset;
-		}
-		break;
-	}
-	case 45:
-		left = copy_from_user(data, user, CAM_LEGACY_54_RAW_SIZE);
-		break;
-	case 50: {
-		struct cam_legacy_54_zsl legacy;
-		struct sprd_cap_zsl_param *native = data;
-
-		left = copy_from_user(&legacy, user, sizeof(legacy));
-		if (!left) {
-			native->zsl_num = legacy.zsl_num;
-			native->zsk_skip_num = legacy.zsk_skip_num;
-			native->need_share_buf = legacy.need_share_buf;
-		}
-		break;
-	}
-	case 54:
-		left = copy_from_user(data, user, CAM_LEGACY_54_FUNCTION_SIZE);
-		break;
-	default:
-		left = copy_from_user(data, user, CAM_LEGACY_54_IMG_PREFIX);
-		if (!left)
-			left = copy_from_user((u8 *)data + CAM_LEGACY_54_IMG_PREFIX + 24,
-				(u8 __user *)user + CAM_LEGACY_54_IMG_PREFIX,
-				CAM_LEGACY_54_IMG_SIZE - CAM_LEGACY_54_IMG_PREFIX);
-		break;
-	}
-
-	if (left) {
-		kfree(data);
-		return -EFAULT;
-	}
-
-	module->legacy_54_data = data;
-	module->legacy_54_arg = arg;
-	module->legacy_54_size = size;
-	return 0;
-}
-
 static uint32_t output_img_fmt[] = {
 	/* CAM_YUV420_2FRAME */
 	IMG_PIX_FMT_NV12,
@@ -361,14 +157,9 @@ static int camioctl_statis_buf_set(struct camera_module *module,
 	struct cam_hw_info *hw = module->dcam_dev_handle->hw;
 	struct dcam_statis_param statis_param = {0};
 
-	statis_buf = kmalloc(sizeof(*statis_buf), GFP_KERNEL);
-	if (!statis_buf)
-		return -ENOMEM;
-	if (camioctl_copy_from_user(module, statis_buf,
-		(void __user *)arg, sizeof(*statis_buf))) {
-		kfree(statis_buf);
-		return -EFAULT;
-	}
+	statis_buf = memdup_user((void __user *)arg, sizeof(*statis_buf));
+	if (IS_ERR(statis_buf))
+		return PTR_ERR(statis_buf);
 
 	if ((statis_buf->type == STATIS_INIT)
 		&& (atomic_read(&module->state) != CAM_IDLE)
@@ -667,17 +458,17 @@ static int camioctl_function_mode_set(struct camera_module *module,
 
 	uparam = (struct sprd_img_function_mode __user *)arg;
 	hw = module->grp->hw_info;
-	ret |= camioctl_get_user(module, module->cam_uinfo.is_4in1, &uparam->need_4in1);
-	ret |= camioctl_get_user(module, module->cam_uinfo.is_dual, &uparam->dual_cam);
-	ret |= camioctl_get_user(module, module->cam_uinfo.is_raw_alg, &uparam->is_raw_alg);
-	ret |= camioctl_get_user(module, module->cam_uinfo.alg_type, &uparam->alg_type);
-	ret |= camioctl_get_user(module, module->cam_uinfo.param_frame_sync, &uparam->param_frame_sync);
-	ret |= camioctl_get_user(module, module->cam_uinfo.zoom_conflict_with_ltm, &uparam->zoom_conflict_with_ltm);
-	ret |= camioctl_get_user(module, module->cam_uinfo.need_dcam_raw, &uparam->need_dcam_raw);
-	ret |= camioctl_get_user(module, module->master_flag, &uparam->master_flag);
-	ret |= camioctl_get_user(module, module->cam_uinfo.virtualsensor, &uparam->virtualsensor);
-	ret |= camioctl_get_user(module, module->cam_uinfo.opt_buffer_num, &uparam->opt_buffer_num);
-	ret |= camioctl_get_user(module, module->cam_uinfo.buf_num, &uparam->buf_num);
+	ret |= get_user(module->cam_uinfo.is_4in1, &uparam->need_4in1);
+	ret |= get_user(module->cam_uinfo.is_dual, &uparam->dual_cam);
+	ret |= get_user(module->cam_uinfo.is_raw_alg, &uparam->is_raw_alg);
+	ret |= get_user(module->cam_uinfo.alg_type, &uparam->alg_type);
+	ret |= get_user(module->cam_uinfo.param_frame_sync, &uparam->param_frame_sync);
+	ret |= get_user(module->cam_uinfo.zoom_conflict_with_ltm, &uparam->zoom_conflict_with_ltm);
+	ret |= get_user(module->cam_uinfo.need_dcam_raw, &uparam->need_dcam_raw);
+	ret |= get_user(module->master_flag, &uparam->master_flag);
+	ret |= get_user(module->cam_uinfo.virtualsensor, &uparam->virtualsensor);
+	ret |= get_user(module->cam_uinfo.opt_buffer_num, &uparam->opt_buffer_num);
+	ret |= get_user(module->cam_uinfo.buf_num, &uparam->buf_num);
 	module->cam_uinfo.dual_cache_buf_num = 0;
 	module->cam_uinfo.ipg_skip_first_frm = 0;
 	if (unlikely(ret)) {
@@ -733,15 +524,6 @@ static int camioctl_mode_set(struct camera_module *module,
 
 exit:
 	return ret;
-}
-
-static int camioctl_zoom_mode_set(struct camera_module *module,
-		unsigned long arg)
-{
-	uint32_t zoom_mode;
-
-	return copy_from_user(&zoom_mode, (void __user *)arg,
-		sizeof(zoom_mode)) ? -EFAULT : 0;
 }
 
 static int camioctl_cam_security_set(struct camera_module *module,
@@ -957,10 +739,10 @@ static int camioctl_output_size_set(struct camera_module *module,
 	module->last_channel_id = CAM_CH_MAX;
 	uparam = (struct sprd_img_parm __user *)arg;
 
-	ret |= camioctl_get_user(module, scene_mode, &uparam->scene_mode);
-	ret |= camioctl_get_user(module, cap_type, &uparam->need_isp_tool);
-	ret |= camioctl_get_user(module, sn_fmt, &uparam->sn_fmt);
-	ret |= camioctl_get_user(module, dst_fmt, &uparam->pixel_fmt);
+	ret |= get_user(scene_mode, &uparam->scene_mode);
+	ret |= get_user(cap_type, &uparam->need_isp_tool);
+	ret |= get_user(sn_fmt, &uparam->sn_fmt);
+	ret |= get_user(dst_fmt, &uparam->pixel_fmt);
 
 	if (unlikely(ret)) {
 		pr_err("fail to copy from user, ret %d\n", ret);
@@ -1028,18 +810,18 @@ static int camioctl_output_size_set(struct camera_module *module,
 	dst->sensor_raw_fmt = -1;
 	dst->sn_fmt = sn_fmt;
 	dst->dst_fmt = dst_fmt;
-	ret |= camioctl_get_user(module, dst->is_high_fps, &uparam->is_high_fps);
-	ret |= camioctl_get_user(module, dst->high_fps_skip_num, &uparam->high_fps_skip_num);
+	ret |= get_user(dst->is_high_fps, &uparam->is_high_fps);
+	ret |= get_user(dst->high_fps_skip_num, &uparam->high_fps_skip_num);
 
-	ret |= camioctl_copy_from_user(module, &dst->zoom_ratio_base,
+	ret |= copy_from_user(&dst->zoom_ratio_base,
 			&uparam->base_rect, sizeof(struct sprd_img_rect));
-	ret |= camioctl_copy_from_user(module, &dst->src_crop,
+	ret |= copy_from_user(&dst->src_crop,
 			&uparam->crop_rect, sizeof(struct sprd_img_rect));
-	ret |= camioctl_copy_from_user(module, &dst->dst_size,
+	ret |= copy_from_user(&dst->dst_size,
 			&uparam->dst_size, sizeof(struct img_size));
-	ret |= camioctl_copy_from_user(module, &channel->ch_uinfo.dst_size_tmp,
+	ret |= copy_from_user(&channel->ch_uinfo.dst_size_tmp,
 			&uparam->dst_size, sizeof(struct img_size));
-	ret |= camioctl_get_user(module, dst->frame_sync_close, &uparam->reserved[3]);
+	ret |= get_user(dst->frame_sync_close, &uparam->reserved[3]);
 
 	if (cap_type == CAM_CAP_RAW_FULL && dst->is_high_fps)
 		dst->is_high_fps = 0;
@@ -1053,11 +835,11 @@ static int camioctl_output_size_set(struct camera_module *module,
 	}
 
 	if (channel->ch_id == CAM_CH_VIRTUAL) {
-		ret |= camioctl_get_user(module, dst->vir_channel[0].dump_isp_out_fmt, &uparam->vir_ch_info[0].dump_isp_out_fmt);
-		ret |= camioctl_copy_from_user(module, &dst->vir_channel[0].dst_size,
+		ret |= get_user(dst->vir_channel[0].dump_isp_out_fmt, &uparam->vir_ch_info[0].dump_isp_out_fmt);
+		ret |= copy_from_user(&dst->vir_channel[0].dst_size,
 				&uparam->vir_ch_info[0].dst_size, sizeof(struct img_size));
-		ret |= camioctl_get_user(module, dst->vir_channel[1].dump_isp_out_fmt, &uparam->vir_ch_info[1].dump_isp_out_fmt);
-		ret |= camioctl_copy_from_user(module, &dst->vir_channel[1].dst_size,
+		ret |= get_user(dst->vir_channel[1].dump_isp_out_fmt, &uparam->vir_ch_info[1].dump_isp_out_fmt);
+		ret |= copy_from_user(&dst->vir_channel[1].dst_size,
 				&uparam->vir_ch_info[1].dst_size, sizeof(struct img_size));
 		pr_debug("cam_virtual_pre: dst %d %d\n", dst->vir_channel[0].dst_size.w, dst->vir_channel[0].dst_size.h);
 		pr_debug("cam_virtual_cap: dst %d %d\n", dst->vir_channel[1].dst_size.w, dst->vir_channel[1].dst_size.h);
@@ -1196,7 +978,7 @@ static int camioctl_crop_set(struct camera_module *module,
 
 	uparam = (struct sprd_img_parm __user *)arg;
 
-	ret = camioctl_get_user(module, channel_id, &uparam->channel_id);
+	ret = get_user(channel_id, &uparam->channel_id);
 	if (ret || (channel_id >= CAM_CH_MAX)) {
 		pr_err("fail to set crop, ret %d, ch %d\n", ret, channel_id);
 		ret = -EINVAL;
@@ -1211,13 +993,13 @@ static int camioctl_crop_set(struct camera_module *module,
 		goto exit;
 	}
 
-	ret = camioctl_copy_from_user(module, &crop, (void __user *)&uparam->crop_rect, sizeof(struct sprd_img_rect));
+	ret = copy_from_user(&crop, (void __user *)&uparam->crop_rect, sizeof(struct sprd_img_rect));
 	if (unlikely(ret)) {
 		pr_err("fail to copy crop from user, ret %d\n", ret);
 		goto exit;
 	}
 
-	ret = camioctl_copy_from_user(module, &total_crop, (void __user *)&uparam->total_rect, sizeof(struct sprd_img_rect));
+	ret = copy_from_user(&total_crop, (void __user *)&uparam->total_rect, sizeof(struct sprd_img_rect));
 	if (unlikely(ret)) {
 		pr_err("fail to copy total_crop from user, ret %d\n", ret);
 		goto exit;
@@ -1394,10 +1176,10 @@ static int camioctl_frame_addr_set(struct camera_module *module,
 
 	hw = module->grp->hw_info;
 	uparam = (struct sprd_img_parm __user *)arg;
-	ret |= camioctl_get_user(module, channel_id, &uparam->channel_id);
-	ret |= camioctl_get_user(module, buffer_count, &uparam->buffer_count);
-	ret |= camioctl_get_user(module, is_reserved_buf, &uparam->is_reserved_buf);
-	ret |= camioctl_get_user(module, pixel_fmt, &uparam->pixel_fmt);
+	ret |= get_user(channel_id, &uparam->channel_id);
+	ret |= get_user(buffer_count, &uparam->buffer_count);
+	ret |= get_user(is_reserved_buf, &uparam->is_reserved_buf);
+	ret |= get_user(pixel_fmt, &uparam->pixel_fmt);
 
 	if (unlikely(ret)) {
 		pr_err("fail to copy from user, ret %d\n", ret);
@@ -1419,7 +1201,7 @@ static int camioctl_frame_addr_set(struct camera_module *module,
 
 	for (i = 0; i < buffer_count; i++) {
 		if (is_reserved_buf) {
-			camioctl_get_user(module, module->reserved_buf_fd, &uparam->fd_array[i]);
+			get_user(module->reserved_buf_fd, &uparam->fd_array[i]);
 			continue;
 		}
 
@@ -1428,17 +1210,17 @@ static int camioctl_frame_addr_set(struct camera_module *module,
 		pframe->common.channel_id = ch->ch_id;
 		pframe->common.img_fmt = ch->ch_uinfo.dst_fmt;
 		pframe->common.buf.status = CAM_BUF_ALLOC;
-		ret |= camioctl_get_user(module, pframe->common.buf.mfd, &uparam->fd_array[i]);
-		ret |= camioctl_get_user(module, pframe->common.buf.offset[0], &uparam->frame_addr_array[i].y);
-		ret |= camioctl_get_user(module, pframe->common.buf.offset[1], &uparam->frame_addr_array[i].u);
-		ret |= camioctl_get_user(module, pframe->common.buf.offset[2], &uparam->frame_addr_array[i].v);
-		ret |= camioctl_get_user(module, pframe->common.user_fid, &uparam->user_fid);
-		ret |= camioctl_get_user(module, pframe->common.buf.addr_vir[0], &uparam->frame_addr_vir_array[i].y);
-		ret |= camioctl_get_user(module, pframe->common.buf.addr_vir[1], &uparam->frame_addr_vir_array[i].u);
-		ret |= camioctl_get_user(module, pframe->common.buf.addr_vir[2], &uparam->frame_addr_vir_array[i].v);
-		ret |= camioctl_get_user(module, pframe->common.is_3dnr_close, &uparam->reserved[1]);
-		ret |= camioctl_get_user(module, dump_type[i], &uparam->vir_ch_info[0].fd_array[i]);
-		ret |= camioctl_get_user(module, sec, &uparam->img_statis_info.sec);
+		ret |= get_user(pframe->common.buf.mfd, &uparam->fd_array[i]);
+		ret |= get_user(pframe->common.buf.offset[0], &uparam->frame_addr_array[i].y);
+		ret |= get_user(pframe->common.buf.offset[1], &uparam->frame_addr_array[i].u);
+		ret |= get_user(pframe->common.buf.offset[2], &uparam->frame_addr_array[i].v);
+		ret |= get_user(pframe->common.user_fid, &uparam->user_fid);
+		ret |= get_user(pframe->common.buf.addr_vir[0], &uparam->frame_addr_vir_array[i].y);
+		ret |= get_user(pframe->common.buf.addr_vir[1], &uparam->frame_addr_vir_array[i].u);
+		ret |= get_user(pframe->common.buf.addr_vir[2], &uparam->frame_addr_vir_array[i].v);
+		ret |= get_user(pframe->common.is_3dnr_close, &uparam->reserved[1]);
+		ret |= get_user(dump_type[i], &uparam->vir_ch_info[0].fd_array[i]);
+		ret |= get_user(sec, &uparam->img_statis_info.sec);
 
 		if (unlikely(ret)) {
 			pr_err("fail to copy from user, ret %d\n", ret);
@@ -1547,8 +1329,8 @@ static int camioctl_frame_id_base_set(	struct camera_module *module,
 	}
 
 	uparam = (struct sprd_img_parm __user *)arg;
-	ret = camioctl_get_user(module, channel_id, &uparam->channel_id);
-	ret |= camioctl_get_user(module, frame_id_base, &uparam->frame_base_id);
+	ret = get_user(channel_id, &uparam->channel_id);
+	ret |= get_user(frame_id_base, &uparam->frame_base_id);
 	if (ret) {
 		pr_err("fail to get from user. ret %d\n", ret);
 		return -EFAULT;
@@ -1900,6 +1682,7 @@ check:
 		module->dcam_dev_handle = dcam;
 		module->csi_controller_idx = csi_controller_idx;
 		module->attach_sensor_id = res.sensor_id;
+		res.flag = 1;
 	}
 
 	ret = module->dcam_dev_handle->dcam_pipe_ops->open(dcam);
@@ -1926,8 +1709,6 @@ check:
 		ret = -EINVAL;
 		goto isp_fail;
 	}
-
-	res.flag = DCAM_RES_DCAM0_CAP | DCAM_RES_DCAM0_PATH;
 
 	pr_info("sensor %d w %u h %u, cam %d, csi controller idx %d, res.flag %x\n",
 		res.sensor_id, res.width, res.height, module->idx, module->csi_controller_idx, res.flag);
@@ -2061,8 +1842,9 @@ static int camioctl_capture_start(struct camera_module *module, unsigned long ar
 	struct cam_pipeline_shutoff_param pipeline_shutoff = {0};
 	struct dcam_hw_path_ctrl pathctl = {0};
 
-	ret = camioctl_copy_from_user(module, &param, (void __user *)arg,
-			sizeof(param));
+	ret = copy_from_user(&param, (void __user *)arg,
+			sizeof(struct sprd_img_capture_param) -
+			(module->sprd_legacy_events ? sizeof(param.sof_id) : 0));
 	if (ret) {
 		pr_err("fail to copy user info\n");
 		return -EFAULT;
@@ -2303,7 +2085,7 @@ static int camioctl_raw_proc(struct camera_module *module,
 	int ret = 0;
 	struct isp_raw_proc_info proc_info = {0};
 
-	ret = camioctl_copy_from_user(module, &proc_info, (void __user *)arg,
+	ret = copy_from_user(&proc_info, (void __user *)arg,
 				sizeof(struct isp_raw_proc_info));
 	if (ret) {
 		pr_err("fail to copy_from_user\n");
@@ -2482,9 +2264,9 @@ static int camioctl_4in1_raw_addr_set(struct camera_module *module,
 	struct cam_frame *pframe = NULL;
 
 	uparam = (struct sprd_img_parm __user *)arg;
-	ret |= camioctl_get_user(module, channel_id, &uparam->channel_id);
-	ret |= camioctl_get_user(module, buffer_count, &uparam->buffer_count);
-	ret |= camioctl_get_user(module, is_reserved_buf, &uparam->is_reserved_buf);
+	ret |= get_user(channel_id, &uparam->channel_id);
+	ret |= get_user(buffer_count, &uparam->buffer_count);
+	ret |= get_user(is_reserved_buf, &uparam->is_reserved_buf);
 	if (ret) {
 		pr_err("fail to copy_from_user\n");
 		return -EFAULT;
@@ -2507,10 +2289,10 @@ static int camioctl_4in1_raw_addr_set(struct camera_module *module,
 	for (i = 0; i < buffer_count; i++) {
 		pframe = cam_queue_empty_frame_get(CAM_FRAME_GENERAL);
 		pframe->common.buf.type = CAM_BUF_USER;
-		ret |= camioctl_get_user(module, pframe->common.buf.mfd, &uparam->fd_array[i]);
-		ret |= camioctl_get_user(module, pframe->common.buf.addr_vir[0], &uparam->frame_addr_vir_array[i].y);
-		ret |= camioctl_get_user(module, pframe->common.buf.addr_vir[1], &uparam->frame_addr_vir_array[i].u);
-		ret |= camioctl_get_user(module, pframe->common.buf.addr_vir[2], &uparam->frame_addr_vir_array[i].v);
+		ret |= get_user(pframe->common.buf.mfd,&uparam->fd_array[i]);
+		ret |= get_user(pframe->common.buf.addr_vir[0],&uparam->frame_addr_vir_array[i].y);
+		ret |= get_user(pframe->common.buf.addr_vir[1],&uparam->frame_addr_vir_array[i].u);
+		ret |= get_user(pframe->common.buf.addr_vir[2],&uparam->frame_addr_vir_array[i].v);
 		pframe->common.channel_id = ch->ch_id;
 		pframe->common.width = ch->ch_uinfo.src_size.w;
 		pframe->common.height = ch->ch_uinfo.src_size.h;
@@ -2554,10 +2336,10 @@ static int camioctl_4in1_post_proc(struct camera_module *module,
 	}
 
 	uparam = (struct sprd_img_parm __user *)arg;
-	ret |= camioctl_get_user(module, reserved1, &uparam->reserved[1]);
-	ret |= camioctl_get_user(module, reserved2, &uparam->reserved[2]);
-	ret |= camioctl_get_user(module, fd_array, &uparam->fd_array[0]);
-	ret |= camioctl_get_user(module, index, &uparam->index);
+	ret |= get_user(reserved1, &uparam->reserved[1]);
+	ret |= get_user(reserved2, &uparam->reserved[2]);
+	ret |= get_user(fd_array, &uparam->fd_array[0]);
+	ret |= get_user(index, &uparam->index);
 	if (ret) {
 		pr_err("fail to copy_from_user\n");
 		return -EFAULT;
@@ -2589,9 +2371,9 @@ static int camioctl_4in1_post_proc(struct camera_module *module,
 	pframe->common.buf.type = CAM_BUF_USER;
 	pframe->common.buf.status = CAM_BUF_ALLOC;
 	pframe->common.buf.mfd = fd_array;
-	ret |= camioctl_get_user(module, pframe->common.buf.addr_vir[0], &uparam->frame_addr_vir_array[0].y);
-	ret |= camioctl_get_user(module, pframe->common.buf.addr_vir[1], &uparam->frame_addr_vir_array[0].u);
-	ret |= camioctl_get_user(module, pframe->common.buf.addr_vir[2], &uparam->frame_addr_vir_array[0].v);
+	ret |= get_user(pframe->common.buf.addr_vir[0],&uparam->frame_addr_vir_array[0].y);
+	ret |= get_user(pframe->common.buf.addr_vir[1],&uparam->frame_addr_vir_array[0].u);
+	ret |= get_user(pframe->common.buf.addr_vir[2],&uparam->frame_addr_vir_array[0].v);
 	pframe->common.channel_id = channel->ch_id;
 
 	pr_info("frame[%d] fd %d addr_vir[0]=0x%lx iova=0x%lx\n",
@@ -2981,8 +2763,7 @@ static int camioctl_cap_zsl_info_set(struct camera_module *module,
 	int ret = 0;
 	struct sprd_cap_zsl_param param = {0};
 
-	ret = camioctl_copy_from_user(module, &param, (void __user *)arg,
-		sizeof(param));
+	ret = copy_from_user(&param, (void __user *)arg, sizeof(struct sprd_cap_zsl_param));
 	if (unlikely(ret)) {
 		pr_err("fail to copy from user, ret %d\n", ret);
 		ret = -EFAULT;
