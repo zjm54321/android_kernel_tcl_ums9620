@@ -154,7 +154,6 @@ void gsp_kcfg_reinit(struct gsp_kcfg *kcfg)
 
 	kcfg->async = false;
 	kcfg->pulled = false;
-	kcfg->user_cfg_size = 0;
 
 	INIT_LIST_HEAD(&kcfg->list);
 	INIT_LIST_HEAD(&kcfg->link);
@@ -330,9 +329,7 @@ int __user *gsp_kcfg_ufd_intercept(struct gsp_kcfg *kcfg,
 	struct gsp_core *core = NULL;
 
 	core = gsp_kcfg_to_core(kcfg);
-	if (core->ops && core->ops->intercept_sized)
-		ufd = core->ops->intercept_sized(arg, index, kcfg->user_cfg_size);
-	else if (core->ops && core->ops->intercept)
+	if (core->ops)
 		ufd = core->ops->intercept(arg, index);
 	else
 		GSP_ERR("no core ops: intercept\n");
@@ -367,7 +364,6 @@ int gsp_kcfg_list_fill(struct gsp_kcfg_list *kl, void __user *arg)
 	}
 
 	for_each_kcfg_from_kl(kcfg, kl) {
-		kcfg->user_cfg_size = kl->size / kl->num;
 		if (index == kl->num - 1)
 			last = true;
 		if (last == true) {

@@ -21,8 +21,6 @@ struct gsp_kcfg {
 	struct gsp_cfg __user *user_cfg_addr;
 
 	size_t cfg_size;
-	/* Per-job userspace stride, separate from the private cfg allocation. */
-	size_t user_cfg_size;
 
 	/* member 'list' is only for workqueue */
 	struct list_head list;

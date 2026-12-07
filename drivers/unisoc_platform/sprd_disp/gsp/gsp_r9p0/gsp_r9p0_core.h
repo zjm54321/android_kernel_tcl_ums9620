@@ -18,17 +18,6 @@
 
 #define R9P0_GSP_CLOCK_NAME		("clk_gsp_eb")
 
-#define R9P0_NATIVE_CFG_USER_SIZE	17900
-#define R9P0_LEGACY_CFG_USER_SIZE	9708
-#define R9P0_LEGACY_MISC_SIZE	8976
-#define R9P0_LEGACY_HDR_SIZE	4472
-
-static inline bool gsp_r9p0_cfg_size_valid(size_t size)
-{
-	return size == R9P0_NATIVE_CFG_USER_SIZE ||
-		size == R9P0_LEGACY_CFG_USER_SIZE;
-}
-
 #define MIN_POOL_SIZE			(6 * 1024)
 #define GSP_COEF_CACHE_MAX		32
 
@@ -73,7 +62,7 @@ void gsp_r9p0_core_disable(struct gsp_core *core);
 
 int gsp_r9p0_core_release(struct gsp_core *core);
 
-int __user *gsp_r9p0_core_intercept(void __user *arg, int index, size_t stride);
+int __user *gsp_r9p0_core_intercept(void __user *arg, int index);
 void gsp_r9p0_core_reset(struct gsp_core *core);
 void gsp_r9p0_core_dump(struct gsp_core *core);
 bool sprd_parse_vrr_gsp_config(struct gsp_core *core);

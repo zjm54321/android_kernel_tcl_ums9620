@@ -111,7 +111,7 @@ static struct gsp_core_ops gsp_r9p0_core_ops = {
 	.release = gsp_r9p0_core_release,
 	.enable = gsp_r9p0_core_enable,
 	.disable = gsp_r9p0_core_disable,
-	.intercept_sized = gsp_r9p0_core_intercept,
+	.intercept = gsp_r9p0_core_intercept,
 	.reset = gsp_r9p0_core_reset,
 	.dump = gsp_r9p0_core_dump,
 	.devset = gsp_r9p0_core_devset,
@@ -627,21 +627,16 @@ int sprd_gsp_get_capability_ioctl(struct drm_device *drm_dev, void *data,
 	}
 
 	/*
-	 * Support both 5.15 ABI (with char version[32], cap at offset 40) and
-	 * 5.4 ABI (without version[32], cap at offset 8 where drm_ioctl zero-fills
-	 * offset 40).
+	 * drm_gsp_capability carries the board string the HAL is asking about:
+	 * "init" on the first query, then the real name (e.g. "R9P0").  It sits
+	 * between 'size' and 'cap' in the user struct, so it has to be read here
+	 * to keep 'cap' at the offset the prebuilt HAL writes it to - see the ABI
+	 * note in include/uapi/drm/sprd_drm_gsp.h.
 	 */
-	void __user *user_cap = (void __user *)drm_capa->cap;
-	if (!user_cap) {
-		user_cap = *(void __user * const *)((const u8 *)drm_capa + 8);
-		GSP_DEV_INFO(dev, "cap req (5.4 ABI): gsp_id=%zu size=%zu cap=%px\n",
-				gsp_id, (size_t)drm_capa->size, user_cap);
-	} else {
-		strncpy(version, drm_capa->version, sizeof(version) - 1);
-		version[sizeof(version) - 1] = '\0';
-		GSP_DEV_INFO(dev, "cap req: gsp_id=%zu size=%zu version='%s' cap=%px\n",
-				gsp_id, (size_t)drm_capa->size, version, user_cap);
-	}
+	strncpy(version, drm_capa->version, sizeof(version) - 1);
+	version[sizeof(version) - 1] = '\0';
+	GSP_DEV_INFO(dev, "cap req: gsp_id=%zu size=%zu version='%s' cap=%px\n",
+			gsp_id, drm_capa->size, version, drm_capa->cap);
 
 	pdev = to_platform_device(dev);
 	if (IS_ERR_OR_NULL(pdev)) {
@@ -672,25 +667,24 @@ int sprd_gsp_get_capability_ioctl(struct drm_device *drm_dev, void *data,
 	}
 
 	if (size > capa->capa_size) {
-		GSP_DEV_INFO(dev, "clamp capability copy size %zu -> %u\n",
-				size, capa->capa_size);
-		size = capa->capa_size;
+		GSP_DEV_ERR(dev, "get capability size exceed error\n");
+		return -1;
 	}
 
 	if (capa->magic != CAPABILITY_MAGIC_NUMBER)
 		GSP_DEV_ERR(dev, "get capability source struct looks uninitialized: magic=0x%x (want 0x%x)\n",
 				capa->magic, CAPABILITY_MAGIC_NUMBER);
 
-	if (!access_ok(user_cap, size))
+	if (!access_ok((void __user *)drm_capa->cap, size))
 		GSP_DEV_ERR(dev, "get capability copy: cap=%px size=%zu fails access_ok\n",
-				user_cap, size);
+				drm_capa->cap, size);
 
-	ret = copy_to_user(user_cap,
+	ret = copy_to_user((void __user *)drm_capa->cap,
 				(const void *)capa, size);
 
 	if (ret)
 		GSP_DEV_ERR(dev, "get capability copy error: cap=%px size=%zu uncopied=%d\n",
-				user_cap, size, ret);
+				drm_capa->cap, size, ret);
 
 	GSP_DEV_INFO(dev, "io_cnt:%d, core_cnt:%d ,size:%zu, cap->size:%d",
 		capa->io_cnt, capa->core_cnt, size, capa->capa_size);
@@ -711,7 +705,6 @@ int sprd_gsp_trigger_ioctl(struct drm_device *drm_dev, void *data,
 
 	struct platform_device *pdev = NULL;
 	struct gsp_dev *gsp = NULL;
-	struct gsp_core *core = NULL;
 	struct drm_gsp_cfg_user *cmd = data;
 	struct sprd_drm *priv = NULL;
 	struct device *dev = NULL;
@@ -762,16 +755,6 @@ int sprd_gsp_trigger_ioctl(struct drm_device *drm_dev, void *data,
 		goto exit;
 	}
 
-	/* cmd->size is a per-job size; list_init multiplies it by cnt. */
-	for_each_gsp_core(core, gsp) {
-		if (core->ops->copy == gsp_r9p0_core_copy_cfg &&
-			!gsp_r9p0_cfg_size_valid(size)) {
-			GSP_DEV_ERR(dev, "unsupported R9P0 cfg size: %zu\n", size);
-			ret = -EINVAL;
-			goto exit;
-		}
-	}
-
 	gsp_kcfg_list_init(&kcfg_list, async, split, size, cnt);
 
 	ret = gsp_kcfg_list_acquire(gsp, &kcfg_list, cnt);
@@ -783,12 +766,7 @@ int sprd_gsp_trigger_ioctl(struct drm_device *drm_dev, void *data,
 			goto kcfg_list_put;
 	}
 
-	{
-		void __user *user_cfg = (void __user *)cmd->config;
-		if (!user_cfg)
-			user_cfg = *(void __user * const *)((const u8 *)cmd + 16);
-		ret = gsp_kcfg_list_fill(&kcfg_list, user_cfg);
-	}
+	ret = gsp_kcfg_list_fill(&kcfg_list, (void __user *)cmd->config);
 	if (ret) {
 		GSP_DEV_ERR(dev, "kcfg list fill failed\n");
 		goto kcfg_list_put;
