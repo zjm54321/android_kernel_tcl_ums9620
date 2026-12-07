@@ -367,8 +367,8 @@ static int sprd_vchg_detect_init(struct sprd_vchg_info *info, struct power_suppl
 
 	info->pd_extcon = extcon_get_edev_by_phandle(dev, 1);
 	if (IS_ERR(info->pd_extcon)) {
-		dev_err(dev, "%s: failed to find pd extcon device.\n", SPRD_VCHG_TAG);
-		ret = -EINVAL;
+		ret = PTR_ERR(info->pd_extcon);
+		dev_err(dev, "%s: failed to find pd extcon device (%d).\n", SPRD_VCHG_TAG, ret);
 		goto err_reg_usb;
 	}
 
@@ -382,8 +382,8 @@ static int sprd_vchg_detect_init(struct sprd_vchg_info *info, struct power_suppl
 
 	info->typec_extcon = extcon_get_edev_by_phandle(dev, 0);
 	if (IS_ERR(info->typec_extcon)) {
-		dev_err(dev, "%s: failed to find typec extcon device.\n", SPRD_VCHG_TAG);
-		ret = -EINVAL;
+		ret = PTR_ERR(info->typec_extcon);
+		dev_err(dev, "%s: failed to find typec extcon device (%d).\n", SPRD_VCHG_TAG, ret);
 		goto err_reg_usb;
 	}
 

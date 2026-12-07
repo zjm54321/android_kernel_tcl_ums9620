@@ -4627,12 +4627,16 @@ static int sc27xx_fgu_probe(struct platform_device *pdev)
 
 	data->channel = devm_iio_channel_get(dev, "bat-temp");
 	if (IS_ERR(data->channel)) {
+		if (PTR_ERR(data->channel) == -EPROBE_DEFER)
+			return -EPROBE_DEFER;
 		dev_err(dev, "failed to get IIO channel, ret = %ld\n", PTR_ERR(data->channel));
 		return -ENXIO;
 	}
 
 	data->charge_chan = devm_iio_channel_get(dev, "charge-vol");
 	if (IS_ERR(data->charge_chan)) {
+		if (PTR_ERR(data->charge_chan) == -EPROBE_DEFER)
+			return -EPROBE_DEFER;
 		dev_err(dev, "failed to get charge IIO channel, ret = %ld\n",
 			PTR_ERR(data->charge_chan));
 		return -ENXIO;
@@ -4699,6 +4703,8 @@ static int sc27xx_fgu_probe(struct platform_device *pdev)
 
 	data->gpiod = devm_gpiod_get(&pdev->dev, "bat-detect", GPIOD_IN);
 	if (IS_ERR(data->gpiod)) {
+		if (PTR_ERR(data->gpiod) == -EPROBE_DEFER)
+			return -EPROBE_DEFER;
 		dev_err(dev, "failed to get battery detection GPIO\n");
 		return -ENXIO;
 	}

@@ -1485,7 +1485,7 @@ static enum power_supply_property bq2560x_usb_props[] = {
 };
 
 static const struct power_supply_desc bq2560x_charger_desc = {
-	.name			= "charger",
+	.name			= "bq2560x_charger",
 	.type			= POWER_SUPPLY_TYPE_UNKNOWN,
 	.properties		= bq2560x_usb_props,
 	.num_properties		= ARRAY_SIZE(bq2560x_usb_props),
@@ -1965,8 +1965,8 @@ bq2560x_charger_register_vbus_regulator(struct bq2560x_charger_info *info)
 
 	otg_nd = of_find_node_by_name(NULL, "otg-vbus");
 	if (!otg_nd) {
-		dev_warn(info->dev, "%s, unable to get otg node\n", __func__);
-		return -EPROBE_DEFER;
+		dev_info(info->dev, "%s: no otg-vbus node in DT, skipping OTG regulator\n", __func__);
+		return 0;
 	}
 
 	otg_parent_nd = of_get_parent(otg_nd);
@@ -2035,9 +2035,10 @@ static int bq2560x_charger_probe(struct i2c_client *client,
 
 	ret = bq2560x_read(info,BQ2560X_REG_B, &val);
 	dev_info(dev, "%s;BQ2560X_REG_B:0x%x;ret:%d;addr:0x%x\n",__func__,val,ret,info->client->addr);
-	if (ret >=0 && ((val & 0x7c) == 0x14))
+	if (ret >= 0 && ((val & 0x7c) == 0x14 || (val & 0x7c) == 0x10))
 	{
-		strncpy(info->charge_ic_vendor_name,"SGM41511",20);
+		strncpy(info->charge_ic_vendor_name,
+			((val & 0x7c) == 0x10) ? "BQ25601" : "SGM41511", 20);
 		info->chip_type = CHIP_SGM41511;
 	}
 	else

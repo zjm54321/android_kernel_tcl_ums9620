@@ -125,7 +125,7 @@ static int get_thm_zone_device(struct platform_device *pdev)
 		tz_list->tz_dev = thermal_zone_get_zone_by_name(name);
 		if (IS_ERR(tz_list->tz_dev)) {
 			dev_err(dev, "failed to get thermal zone by name\n");
-			return -EINVAL;
+			return -EPROBE_DEFER;
 		}
 	}
 
@@ -192,6 +192,7 @@ static int virtual_thm_remove(struct platform_device *pdev)
 
 static const struct of_device_id virtual_thermal_of_match[] = {
 	{ .compatible = "sprd,virtual-thermal" },
+	{ .compatible = "virtual-thermal" },
 	{},
 };
 

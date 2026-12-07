@@ -4181,14 +4181,14 @@ static int sprd_fgu_info_register(struct sprd_fgu_data *data)
 {
 	int ret = 0;
 
-#if IS_ENABLED(CONFIG_FUEL_GAUGE_SC27XX)
-	data->fgu_info = sc27xx_fgu_info_register(data->dev);
+#if IS_ENABLED(CONFIG_FUEL_GAUGE_UMP96XX)
+	data->fgu_info = ump96xx_fgu_info_register(data->dev);
 	if (IS_ERR(data->fgu_info)) {
 		dev_err(data->dev, "failed to get fgu_info!!!\n");
 		return -EPROBE_DEFER;
 	}
-#elif IS_ENABLED(CONFIG_FUEL_GAUGE_UMP96XX)
-	data->fgu_info = ump96xx_fgu_info_register(data->dev);
+#elif IS_ENABLED(CONFIG_FUEL_GAUGE_SC27XX)
+	data->fgu_info = sc27xx_fgu_info_register(data->dev);
 	if (IS_ERR(data->fgu_info)) {
 		dev_err(data->dev, "failed to get fgu_info!!!\n");
 		return -EPROBE_DEFER;
