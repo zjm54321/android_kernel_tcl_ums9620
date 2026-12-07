@@ -22,6 +22,7 @@
 #include <linux/sprd_ion.h>
 
 #include "cam_queue.h"
+#include "ion_private.h"
 
 #ifdef pr_fmt
 #undef pr_fmt
@@ -85,7 +86,7 @@ static void cambuf_adapt_ion_free(struct dma_buf *dmabuf)
 static int cambuf_adapt_buffer_alloc(struct camera_buf *buf_info,
 	size_t size, unsigned int iommu_enable, unsigned int flag)
 {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+#if 0 /* T508N uses /dev/ion */
 	int ret = 0;
 	const char *heap_name = NULL;
 	struct dma_heap *dmaheap = NULL;
@@ -128,7 +129,7 @@ static int cambuf_adapt_buffer_alloc(struct camera_buf *buf_info,
 
 static void cambuf_adapt_buffer_free(struct dma_buf *dmabuf)
 {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+#if 0 /* T508N uses /dev/ion */
 	dma_heap_buffer_free(dmabuf);
 #else
 	cambuf_adapt_ion_free(dmabuf);
@@ -138,7 +139,7 @@ static void cambuf_adapt_buffer_free(struct dma_buf *dmabuf)
 static int cambuf_adapt_ion_get_buffer(int fd, enum cam_en_status buf_sec, struct dma_buf *dmabuf,
 		void **buf, size_t *size)
 {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+#if 0 /* T508N uses /dev/ion */
 	int ret = 0;
 
 	if (buf_sec)
@@ -158,7 +159,7 @@ static int cambuf_adapt_ion_get_buffer(int fd, enum cam_en_status buf_sec, struc
 static int cambuf_adapt_phys_get_addr(int fd, struct dma_buf *dmabuf,
 		unsigned long *phys_addr, size_t *size)
 {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+#if 0 /* T508N uses /dev/ion */
 	int ret = 0;
 
 	ret = sprd_dmabuf_get_phys_addr(fd, dmabuf, phys_addr, size);
@@ -173,7 +174,7 @@ static int cambuf_adapt_phys_get_addr(int fd, struct dma_buf *dmabuf,
 
 static int cambuf_adapt_buf_kmap(struct camera_buf *buf_info)
 {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+#if 0 /* T508N uses /dev/ion */
 	int ret = 0;
 
 	ret = sprd_dmabuf_map_kernel(buf_info->dmabuf_p, &buf_info->map);
@@ -191,7 +192,7 @@ static int cambuf_adapt_buf_kmap(struct camera_buf *buf_info)
 
 static int cambuf_adapt_buf_kunmap(struct camera_buf *buf_info)
 {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+#if 0 /* T508N uses /dev/ion */
 	int ret = 0;
 
 	ret = sprd_dmabuf_unmap_kernel(buf_info->dmabuf_p, &buf_info->map);
@@ -546,6 +547,10 @@ int cam_buf_iommu_map(struct camera_buf *buf_info, enum cam_buf_iommudev_type ty
 	if (dev_info->iommu_en && !buf_info->buf_sec) {
 		memset(&iommu_data, 0, sizeof(struct sprd_iommu_map_data));
 		iommu_data.buf = buf_info->ionbuf;
+		if (buf_info->table[type])
+			iommu_data.table = buf_info->table[type];
+		else if (buf_info->ionbuf)
+			iommu_data.table = ((struct ion_buffer *)buf_info->ionbuf)->sg_table;
 		iommu_data.iova_size = buf_info->size;
 		iommu_data.ch_type = SPRD_IOMMU_FM_CH_RW;
 		pr_debug("start map buf: %p, size: %d iommu type:%d space type:%d\n", buf_info->ionbuf, (int)iommu_data.iova_size, type, buf_info->type);
@@ -683,6 +688,10 @@ int cam_buf_iommu_single_page_map(struct camera_buf *buf_info, enum cam_buf_iomm
 	if (dev_info->iommu_en && !buf_info->buf_sec) {
 		memset(&iommu_data, 0, sizeof(struct sprd_iommu_map_data));
 		iommu_data.buf = buf_info->ionbuf;
+		if (buf_info->table[type])
+			iommu_data.table = buf_info->table[type];
+		else if (buf_info->ionbuf)
+			iommu_data.table = ((struct ion_buffer *)buf_info->ionbuf)->sg_table;
 		iommu_data.iova_size = buf_info->size;
 		iommu_data.ch_type = SPRD_IOMMU_FM_CH_RW;
 		pr_debug("start map buf: %p, size: %d\n", buf_info->ionbuf, (int)iommu_data.iova_size);

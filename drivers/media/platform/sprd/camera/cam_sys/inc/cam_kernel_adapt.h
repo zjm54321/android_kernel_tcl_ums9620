@@ -19,7 +19,7 @@
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0))
 #include <linux/pm_runtime.h>
 #include <linux/sprd_ion.h>
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+#if 0 /* T508N uses /dev/ion */
 #include <linux/dma-heap.h>
 #include <uapi/linux/sprd_dmabuf.h>
 #endif

@@ -6,7 +6,7 @@
 #include <linux/cdev.h>
 #include <linux/clk.h>
 #include <linux/clk-provider.h>
-#include <linux/dma-heap.h>
+#include <linux/dma-buf.h>
 #include <linux/platform_device.h>
 #include <linux/sprd_iommu.h>
 #include <linux/ion.h>
@@ -31,18 +31,6 @@ struct jpg_iommu_map_entry {
 	struct dma_buf *dmabuf;
 	struct dma_buf_attachment *attachment;
 	struct sg_table *table;
-};
-
-struct system_heap_buffer {
-	struct dma_heap *heap;
-	struct list_head attachments;
-	struct mutex lock;
-	unsigned long len;
-	struct sg_table sg_table;
-	int vmap_cnt;
-	void *vaddr;
-
-	bool uncached;
 };
 
 struct clk *jpg_get_clk_src_name(struct clock_name_map_t clock_name_map[],
@@ -254,9 +242,10 @@ int jpg_get_iova(struct jpg_dev_t *hw_dev,
 		 struct jpg_iommu_map_data *mapdata, void __user *arg)
 {
 	int ret = 0;
+	int unmap_ret;
 	/*struct jpg_iommu_map_data mapdata; */
-	struct sprd_iommu_map_data iommu_map_data;
-	struct sprd_iommu_unmap_data iommu_ummap_data;
+	struct sprd_iommu_map_data iommu_map_data = {};
+	struct sprd_iommu_unmap_data iommu_ummap_data = {};
 	struct dma_buf *dmabuf;
 	struct dma_buf_attachment *attachment;
 	struct sg_table *table;
@@ -285,19 +274,19 @@ int jpg_get_iova(struct jpg_dev_t *hw_dev,
 		}
 
 		iommu_map_data.buf = dmabuf->priv;
-		iommu_map_data.iova_size = ((struct system_heap_buffer *)(dmabuf->priv))->len;
+		iommu_map_data.iova_size = dmabuf->size;
 		iommu_map_data.ch_type = SPRD_IOMMU_FM_CH_RW;
+		iommu_map_data.table = table;
 		ret = sprd_iommu_map(hw_dev->jpg_dev, &iommu_map_data);
 		if (!ret) {
+			iommu_ummap_data.iova_addr = iommu_map_data.iova_addr;
+			iommu_ummap_data.iova_size = iommu_map_data.iova_size;
+			iommu_ummap_data.ch_type = SPRD_IOMMU_FM_CH_RW;
 			mutex_lock(&hw_dev->map_lock);
 			entry = kzalloc(sizeof(*entry), GFP_KERNEL);
 			if (!entry) {
 				mutex_unlock(&hw_dev->map_lock);
 				pr_err("fatal error! kzalloc fail!\n");
-				iommu_ummap_data.iova_addr = iommu_map_data.iova_addr;
-				iommu_ummap_data.iova_size = iommu_map_data.iova_size;
-				iommu_ummap_data.ch_type = SPRD_IOMMU_FM_CH_RW;
-				iommu_ummap_data.buf = NULL;
 				ret = -ENOMEM;
 				goto err_kzalloc;
 			}
@@ -320,6 +309,7 @@ int jpg_get_iova(struct jpg_dev_t *hw_dev,
 					 sizeof(struct jpg_iommu_map_data));
 			if (ret) {
 				pr_err("fatal error! copy_to_user failed, ret=%d\n", ret);
+				ret = -EFAULT;
 				goto err_copy_to_user;
 			}
 			pr_debug("suceess to add map_node(iova_addr=%llu, size=%llu)\n",
@@ -348,10 +338,10 @@ err_copy_to_user:
 	kfree(entry);
 	mutex_unlock(&hw_dev->map_lock);
 err_kzalloc:
-	ret = sprd_iommu_unmap(hw_dev->jpg_dev, &iommu_ummap_data);
-	if (ret) {
+	unmap_ret = sprd_iommu_unmap(hw_dev->jpg_dev, &iommu_ummap_data);
+	if (unmap_ret) {
 		pr_err("sprd_iommu_unmap failed, ret=%d, addr&size: 0x%lx 0x%zx\n",
-			ret, iommu_ummap_data.iova_addr, iommu_ummap_data.iova_size);
+			unmap_ret, iommu_ummap_data.iova_addr, iommu_ummap_data.iova_size);
 	}
 err_iommu_map:
 	dma_buf_unmap_attachment(attachment, table, DMA_BIDIRECTIONAL);
@@ -369,7 +359,7 @@ int jpg_free_iova(struct jpg_dev_t *hw_dev,
 {
 	int ret = 0;
 	struct jpg_iommu_map_entry *entry = NULL;
-	struct sprd_iommu_unmap_data iommu_ummap_data;
+	struct sprd_iommu_unmap_data iommu_ummap_data = {};
 	int b_find = 0;
 
 	if (sprd_iommu_attach_device(hw_dev->jpg_dev) == 0) {

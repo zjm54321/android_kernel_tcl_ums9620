@@ -720,18 +720,18 @@ static int jpg_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
+	ret = dma_coerce_mask_and_coherent(dev, DMA_BIT_MASK(64));
+	if (ret) {
+		dev_err(dev, "jpg: failed to set 64-bit dma mask: %d\n", ret);
+		goto errout;
+	}
+	dev_info(dev, "jpg: set dma mask as 64bit\n");
+
 	ret = misc_register(&jpg_dev);
 	if (ret) {
 		dev_err(dev, "cannot register miscdev on minor=%d (%d)\n",
 		       JPG_MINOR, ret);
 		goto errout;
-	}
-
-	if (dma_set_mask_and_coherent(dev, DMA_BIT_MASK(64))) {
-		if (dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32)))
-			dev_err(dev, "jpg: failed to set dma mask!\n");
-	} else {
-		dev_info(dev, "jpg: set dma mask as 64bit\n");
 	}
 
 	/* register isr */

@@ -94,7 +94,7 @@ struct camera_buf {
 	struct sg_table *table[CAM_BUF_IOMMUDEV_MAX];
 	enum cam_buf_status status;
 	enum cam_en_status bypass_iova_ops;
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+#if 0 /* T508N uses /dev/ion */
 	struct dma_buf_map map;/* for k515 dambuf */
 #endif
 };

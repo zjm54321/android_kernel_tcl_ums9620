@@ -85,7 +85,7 @@ static int cppdrv_get_sg_table(struct cpp_iommu_info *pfinfo)
 		pr_err("fail to get valid buffer\n");
 		return -EFAULT;
 	}
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+#if 0 /* T508N uses /dev/ion */
 	ret = sprd_dmabuf_get_sysbuffer(pfinfo->mfd[0], NULL,
 		&pfinfo->buf, &pfinfo->size);
 #else
@@ -154,6 +154,7 @@ static int cppdrv_get_addr(struct cpp_iommu_info *pfinfo)
 
 		memset(&iommu_data, 0x00, sizeof(iommu_data));
 		iommu_data.buf = pfinfo->buf;
+		iommu_data.table = pfinfo->table;
 		iommu_data.iova_size = pfinfo->size;
 		iommu_data.ch_type = SPRD_IOMMU_FM_CH_RW;
 
@@ -168,7 +169,7 @@ static int cppdrv_get_addr(struct cpp_iommu_info *pfinfo)
 					+ pfinfo->offset[i];
 	} else {
 		for (i = 0; i < 2; i++) {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
+#if 0 /* T508N uses /dev/ion */
 			ret = sprd_dmabuf_get_phys_addr(-1, pfinfo->dmabuf_p,
 					&pfinfo->iova[i],
 					&pfinfo->size);

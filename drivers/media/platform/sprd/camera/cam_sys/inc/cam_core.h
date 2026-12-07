@@ -246,6 +246,10 @@ struct camera_module {
 	atomic_t timeout_flag;
 	uint32_t timeout_num;
 	struct mutex ioctl_lock;
+	/* Per-call 5.4 translation, protected by ioctl_lock. */
+	void *legacy_54_data;
+	unsigned long legacy_54_arg;
+	size_t legacy_54_size;
 	enum cam_en_status master_flag; /* master cam capture flag */
 	enum cam_en_status compat_flag;
 	struct camera_group *grp;

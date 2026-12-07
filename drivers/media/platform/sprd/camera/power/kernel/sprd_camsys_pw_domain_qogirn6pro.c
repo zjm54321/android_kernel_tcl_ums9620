@@ -122,8 +122,10 @@ static int sprd_cam_domain_eb(struct camsys_power_info *pw_info)
 		pr_err("fail to power on blk_cfg_en");
 
 	/* change register read from register */
-	regcache_cache_only(pw_info->u.qogirn6pro.switch_map, false);
-	regcache_cache_only(pw_info->u.qogirn6pro.ahb_map, false);
+	if (!IS_ERR_OR_NULL(pw_info->u.qogirn6pro.switch_map))
+		regcache_cache_only(pw_info->u.qogirn6pro.switch_map, false);
+	if (!IS_ERR_OR_NULL(pw_info->u.qogirn6pro.ahb_map))
+		regcache_cache_only(pw_info->u.qogirn6pro.ahb_map, false);
 	udelay(200);
 
 	return 0;
@@ -134,8 +136,10 @@ static int sprd_cam_domain_disable(struct camsys_power_info *pw_info)
 	pr_info("cb %pS\n", __builtin_return_address(0));
 
 	/* change register read from cache */
-	regcache_cache_only(pw_info->u.qogirn6pro.switch_map, true);
-	regcache_cache_only(pw_info->u.qogirn6pro.ahb_map, true);
+	if (!IS_ERR_OR_NULL(pw_info->u.qogirn6pro.switch_map))
+		regcache_cache_only(pw_info->u.qogirn6pro.switch_map, true);
+	if (!IS_ERR_OR_NULL(pw_info->u.qogirn6pro.ahb_map))
+		regcache_cache_only(pw_info->u.qogirn6pro.ahb_map, true);
 	udelay(200);
 
 	/* mm bus enable */
