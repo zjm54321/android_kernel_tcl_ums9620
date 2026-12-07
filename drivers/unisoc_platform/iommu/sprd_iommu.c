@@ -892,7 +892,12 @@ int sprd_iommu_map(struct device *dev, struct sprd_iommu_map_data *data)
 
 	spin_lock_irqsave(&iommu_dev->pgt_lock, flag);
 
-	ret = sprd_iommu_get_sg(data->buf, &table);
+	if (data->table) {
+		table = data->table;
+		ret = 0;
+	} else {
+		ret = sprd_iommu_get_sg(data->buf, &table);
+	}
 	if (ret || table == NULL) {
 		IOMMU_ERR("%s get sg error, buf %p size 0x%zx ret %d table %p\n",
 			  iommu_dev->init_data->name,
@@ -1115,7 +1120,12 @@ int sprd_iommu_map_single_page(struct device *dev, struct sprd_iommu_map_data *d
 
 	spin_lock_irqsave(&iommu_dev->pgt_lock, flag);
 
-	ret = sprd_iommu_get_sg(data->buf, &table);
+	if (data->table) {
+		table = data->table;
+		ret = 0;
+	} else {
+		ret = sprd_iommu_get_sg(data->buf, &table);
+	}
 	if (ret || table == NULL) {
 		IOMMU_ERR("%s get sg error, buf %p size 0x%zx ret %d table %p\n",
 			  iommu_dev->init_data->name,
@@ -1227,7 +1237,12 @@ int sprd_iommu_map_with_idx(
 
 	spin_lock_irqsave(&iommu_dev->pgt_lock, flag);
 
-	ret = sprd_iommu_get_sg(data->buf, &table);
+	if (data->table) {
+		table = data->table;
+		ret = 0;
+	} else {
+		ret = sprd_iommu_get_sg(data->buf, &table);
+	}
 	if (ret || table == NULL) {
 		IOMMU_ERR("%s sg error,buf %p size 0x%zx ret %d table %p\n",
 			  iommu_dev->init_data->name,

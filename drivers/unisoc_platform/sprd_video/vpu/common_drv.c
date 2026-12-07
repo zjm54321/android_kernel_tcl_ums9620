@@ -501,7 +501,7 @@ int vsp_get_dmabuf(int fd, struct dma_buf **dmabuf, void **buf, size_t *size)
 		return PTR_ERR(buffer);
 
 	*buf = (void *)buffer;
-	*size = buffer->len;
+	*size = (*dmabuf)->size;
 
 	return 0;
 }
@@ -530,6 +530,9 @@ int get_iova(void *inst_ptr, struct vpu_platform_data *data,
 		goto err_get_dmabuf;
 	}
 
+	if (dmabuf->exp_name && !strcmp(dmabuf->exp_name, "ion_dma_buf"))
+		mapdata->need_cache_sync = true;
+
 	if (mapdata->need_cache_sync) {
 		attachment = dma_buf_attach(dmabuf, data->dev);
 		if (IS_ERR_OR_NULL(attachment)) {
@@ -544,6 +547,7 @@ int get_iova(void *inst_ptr, struct vpu_platform_data *data,
 			ret = PTR_ERR(table);
 			goto err_map_attachment;
 		}
+		iommu_map_data.table = table;
 	} else
 		dev_dbg(dev, "get_iova, bypass dma_buf_attach and dma_buf_map_attachment\n");
 
