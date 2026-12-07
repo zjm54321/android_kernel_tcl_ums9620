@@ -1349,6 +1349,8 @@ static int dwc3_sprd_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	regmap_np = of_find_compatible_node(NULL, NULL, "sprd,ump962x-syscon");
+	if (!regmap_np)
+		regmap_np = of_find_compatible_node(NULL, NULL, "sprd,sc27xx-syscon");
 	if (!regmap_np) {
 		dev_info(dev, "unable to get syscon node\n");
 	} else {
@@ -1367,6 +1369,13 @@ static int dwc3_sprd_probe(struct platform_device *pdev)
 	sdwc->pmu_apb = syscon_regmap_lookup_by_phandle(dev->of_node,
 							"sprd,syscon-pmu-apb");
 	if (IS_ERR(sdwc->pmu_apb)) {
+		struct device_node *pmu_np = of_find_node_by_path("/soc/syscon@64910000");
+		if (pmu_np) {
+			sdwc->pmu_apb = syscon_node_to_regmap(pmu_np);
+			of_node_put(pmu_np);
+		}
+	}
+	if (IS_ERR(sdwc->pmu_apb)) {
 		dev_err(dev, "failed to map pmu apb registers (via syscon)\n");
 		sdwc->pmu_apb = NULL;
 	}
@@ -1374,13 +1383,20 @@ static int dwc3_sprd_probe(struct platform_device *pdev)
 	sdwc->ipa_apb = syscon_regmap_lookup_by_phandle(dev->of_node,
 						       "sprd,syscon-ipa-apb");
 	if (IS_ERR(sdwc->ipa_apb)) {
+		struct device_node *ipa_np = of_find_node_by_path("/soc/syscon@25000000");
+		if (ipa_np) {
+			sdwc->ipa_apb = syscon_node_to_regmap(ipa_np);
+			of_node_put(ipa_np);
+		}
+	}
+	if (IS_ERR(sdwc->ipa_apb)) {
 		dev_err(dev, "failed to map ipa apb registers (via syscon)\n");
 		sdwc->ipa_apb = NULL;
 	}
 
 	sdwc->ipa_dispc1_glb_apb = syscon_regmap_lookup_by_phandle(dev->of_node,
 						       "sprd,syscon-ipa-dispc1-glb-apb");
-	if (IS_ERR(sdwc->ipa_apb)) {
+	if (IS_ERR(sdwc->ipa_dispc1_glb_apb)) {
 		dev_err(dev, "failed to map ipa dispc1 registers (via syscon)\n");
 		sdwc->ipa_dispc1_glb_apb = NULL;
 	}
@@ -1614,8 +1630,9 @@ static int dwc3_sprd_probe(struct platform_device *pdev)
 
 	sdwc->gpiod_pme_wakeup = devm_gpiod_get_index(dev, "pme-wakeup", 0, GPIOD_IN);
 	if (IS_ERR(sdwc->gpiod_pme_wakeup)) {
-		dev_warn(dev, "get gpiod_pme_wakeup error.\n");
-		goto err_extcon_id;
+		dev_info(dev, "no pme-wakeup gpio in DT, continuing without wakeup irq.\n");
+		sdwc->gpiod_pme_wakeup = NULL;
+		sdwc->support_suspend = false;
 	} else {
 		sdwc->support_suspend = true;
 		sdwc->wakeup_irq = gpiod_to_irq(sdwc->gpiod_pme_wakeup);
