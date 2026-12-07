@@ -71,7 +71,7 @@ enum adsp_state {
 #define AGCP_READL(addr)      readl((void __iomem *) (addr))
 #define AGCP_WRITEL(b, addr)  writel(b, (void __iomem *)(addr))
 #define AGDSP_ACCESS_DEBUG 0
-#define TRY_CNT_MAX 1000000
+#define TRY_CNT_MAX 2000
 
 #if AGDSP_ACCESS_DEBUG
 #define pr_dbg(fmt, ...) pr_err(fmt, ##__VA_ARGS__)
@@ -219,12 +219,12 @@ static int sprd_agdsp_pw_on(struct generic_pm_domain *domain)
 
 	if (!dsp_ac) {
 		pr_err("agdsp access not init, exit\n");
-		return -EINVAL;
+		return -EPROBE_DEFER;
 	}
 
-	if (!dsp_ac->ready || !dsp_ac->state) {
-		pr_err("agdsp access not ready, dsp_ac->ready=%d, dsp_ac->state=%p\n",
-			dsp_ac->ready, dsp_ac->state);
+	if (!dsp_ac->ready || !dsp_ac->state || !g_agdsp_mboxchan) {
+		pr_err("agdsp access not ready, ready=%d state=%p mbox=%p\n",
+			dsp_ac->ready, dsp_ac->state, g_agdsp_mboxchan);
 		return -EPROBE_DEFER;
 	}
 
@@ -679,8 +679,25 @@ static int agdsp_pd_probe(struct platform_device *pdev)
 	return -EINVAL;
 }
 
+int sprd_agdsp_access_enable(void)
+{
+	if (!g_agdsp_access)
+		return -EPROBE_DEFER;
+	return sprd_agdsp_pw_on(&g_agdsp_access->pd);
+}
+EXPORT_SYMBOL(sprd_agdsp_access_enable);
+
+int sprd_agdsp_access_disable(void)
+{
+	if (!g_agdsp_access)
+		return 0;
+	return sprd_agdsp_pw_off(&g_agdsp_access->pd);
+}
+EXPORT_SYMBOL(sprd_agdsp_access_disable);
+
 static const struct of_device_id agdsp_pd_of_match[] = {
 	{ .compatible = "sprd,agdsp-pd" },
+	{ .compatible = "unisoc,agdsp-access" },
 	{ },
 };
 

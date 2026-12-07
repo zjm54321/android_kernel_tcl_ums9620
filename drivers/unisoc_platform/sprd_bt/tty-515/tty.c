@@ -290,7 +290,7 @@ static ssize_t chipid_show(struct device *dev,
 				return xpe_id;
 			i = scnprintf(buf, PAGE_SIZE, "%d/%s/%d", id, id_str, xpe_id);
 		} else {
-			i = scnprintf(buf, PAGE_SIZE, "%d/%s", id, id_str ?: "UNKNOWN");
+			i = scnprintf(buf, PAGE_SIZE, "%d/%s/0", id, id_str ?: "UNKNOWN");
 		}
 		dev_unisoc_bt_info(ttyBT_dev,
 						"%s: buf: %s, i = %d",

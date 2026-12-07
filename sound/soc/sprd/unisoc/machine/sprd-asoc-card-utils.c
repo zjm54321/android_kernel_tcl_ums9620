@@ -113,16 +113,23 @@ void asoc_sprd_card_set_bhpf(struct asoc_sprd_ptr_num *pn)
 	asoc_sprd_card_bhpf.num = pn->num;
 }
 
+extern int sprd_agdsp_access_enable(void);
+extern int sprd_agdsp_access_disable(void);
+
 int asoc_sprd_register_card(struct device *dev, struct snd_soc_card *card)
 {
 	int ret = 0;
 
-	ret = agdsp_access_enable();
-	if (!ret) {
-		ret = devm_snd_soc_register_card(dev, card);
-		agdsp_access_disable();
+	ret = sprd_agdsp_access_enable();
+	if (ret) {
+		pr_info("%s: agdsp_access not ready (%d), deferring sound card probe\n",
+			__func__, ret);
+		return -EPROBE_DEFER;
 	}
-
+	ret = devm_snd_soc_register_card(dev, card);
+	if (ret)
+		sprd_agdsp_access_disable();
+	/* Keep AGCP access enabled on 5.4-DT devices lacking power-domains = <&agdsp_pd> */
 	return ret;
 }
 EXPORT_SYMBOL(asoc_sprd_register_card);

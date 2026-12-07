@@ -1191,31 +1191,23 @@ static int marlin_parse_dt(struct platform_device *pdev)
 
 	ret = of_property_read_u32(np, "sprd,gnss-cp-start-addr",
 				   &GNSS_CP_START_ADDR);
-	if (ret) {
-		WCN_ERR("failed to read sprd,gnss-cp-start-addr\n");
-		return -EINVAL;
-	}
+	if (ret)
+		WCN_ERR("optional sprd,gnss-cp-start-addr not in DT, continuing\n");
 
 	ret = of_property_read_u32(np, "sprd,gnss-firmware-max-size",
 				   &GNSS_FIRMWARE_MAX_SIZE);
-	if (ret) {
-		WCN_ERR("failed to read sprd,gnss-firmware-max-size\n");
-		return -EINVAL;
-	}
+	if (ret)
+		WCN_ERR("optional sprd,gnss-firmware-max-size not in DT, continuing\n");
 
 	ret = of_property_read_u32(np, "sprd,gnss-dump-packet-size",
 				   &GNSS_DUMP_PACKET_SIZE);
-	if (ret) {
-		WCN_ERR("failed to read sprd,gnss-dump-packet-size\n");
-		//return -EINVAL;
-	}
+	if (ret)
+		WCN_ERR("optional sprd,gnss-dump-packet-size not in DT, continuing\n");
 
 	ret = of_property_read_u32(np, "sprd,gnss-dump-reg-number",
 				   &GNSS_DUMP_REG_NUMBER);
-	if (ret) {
-		WCN_ERR("failed to read sprd,gnss-dump-reg-number\n");
-		return -EINVAL;
-	}
+	if (ret)
+		WCN_ERR("optional sprd,gnss-dump-reg-number not in DT, continuing\n");
 
 	marlin_dev->wakeup_ap = of_get_named_gpio(np, "m2-wakeup-ap-gpios", 0);
 	if (!gpio_is_valid(marlin_dev->wakeup_ap))
@@ -1465,10 +1457,12 @@ static int marlin_parse_dt(struct platform_device *pdev)
 
 	pmu_apb_gpr = syscon_regmap_lookup_by_phandle(np,
 				"sprd,syscon-pmu-apb");
+	if (IS_ERR(pmu_apb_gpr))
+		pmu_apb_gpr = syscon_regmap_lookup_by_compatible("sprd,qogirn6pro-pmu-apb");
 	if (IS_ERR(pmu_apb_gpr)) {
 		pr_err("%s:failed to find pmu_apb_gpr(26M)(ignore)\n",
 				__func__);
-		return -EINVAL;
+		return 0;
 	}
 	ret = regmap_read(pmu_apb_gpr, REG_PMU_APB_XTL_WAIT_CNT0,
 					&clk_wait_val);
@@ -2557,19 +2551,23 @@ static int marlin_set_power(enum wcn_sub_sys subsys, int val)
 
 			set_bit(subsys, &marlin_dev->power_state);
 
-			pr_info("GNSS start to auto download\n");
-			schedule_work(&marlin_dev->gnss_dl_wq);
-			timeleft
-				= wait_for_completion_timeout(
-				&marlin_dev->gnss_download_done, 10 * HZ);
-			if (!timeleft) {
-				pr_err("GNSS download timeout\n");
-				goto out;
-			}
-			pr_info("gnss auto download finished and run ok\n");
+			if (GNSS_CP_START_ADDR && GNSS_FIRMWARE_MAX_SIZE) {
+				pr_info("GNSS start to auto download\n");
+				schedule_work(&marlin_dev->gnss_dl_wq);
+				timeleft
+					= wait_for_completion_timeout(
+					&marlin_dev->gnss_download_done, 10 * HZ);
+				if (!timeleft) {
+					pr_err("GNSS download timeout\n");
+					goto out;
+				}
+				pr_info("gnss auto download finished and run ok\n");
 
-			if (subsys & MARLIN_MASK)
-				gnss_powerdomain_close();
+				if (subsys & MARLIN_MASK)
+					gnss_powerdomain_close();
+			} else {
+				pr_info("only marlin start to download (no gnss DT addr)\n");
+			}
 			marlin_dev->first_power_on_ready = 1;
 
 			pr_info("then marlin start to download\n");
@@ -3062,8 +3060,10 @@ static void marlin_power_wq(struct work_struct *work)
 {
 	pr_info("%s start\n", __func__);
 
-	/* WCN_AUTO is for auto backup gnss cali data */
-	marlin_set_power(WCN_AUTO, true);
+	/* WCN_AUTO is only for auto backup of gnss cali data; skip when GNSS DT addr absent
+	 * so we don't block request_firmware("wcnmodem.bin") before ueventd starts. */
+	if (GNSS_CP_START_ADDR && GNSS_FIRMWARE_MAX_SIZE)
+		marlin_set_power(WCN_AUTO, true);
 	marlin_subsys_init();
 }
 
@@ -3098,6 +3098,7 @@ int marlin_probe(struct platform_device *pdev)
 		pr_info("marlin parse_dt some para not config\n");
 		if (err == -EPROBE_DEFER) {
 			devm_kfree(&pdev->dev, marlin_dev);
+			marlin_dev = NULL;
 			pr_err("%s: get some resources fail, defer probe it\n",
 			       __func__);
 			return err;
@@ -3176,8 +3177,9 @@ int marlin_probe(struct platform_device *pdev)
 	INIT_WORK(&marlin_dev->gnss_dl_wq, pre_gnss_download_firmware);
 
 	INIT_DELAYED_WORK(&marlin_dev->power_wq, marlin_power_wq);
+	/* Delay subsys init until after ueventd & /vendor/firmware are ready (~3.5s) */
 	schedule_delayed_work(&marlin_dev->power_wq,
-				msecs_to_jiffies(500));
+				msecs_to_jiffies(10000));
 
 	pr_info("%s driver match successful v2!\n", __func__);
 

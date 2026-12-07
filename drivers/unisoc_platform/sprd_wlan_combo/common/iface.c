@@ -1210,25 +1210,18 @@ static int iface_set_mac(struct net_device *dev, void *addr)
 			vif->has_rand_mac = false;
 			return 0;
 		}
+		if (vif->state & VIF_STATE_OPEN) {
+			/* T508N MARLIN3_20A_RLS2 firmware asserts in cmd_tx.c:2372 on CMD_RND_MAC here;
+			 * keep Linux netdev MAC equal to vif->mac so EAPOL 4-way handshake matches CP2! */
+			netdev_info(dev, "skip CMD_RND_MAC to cp2 (keeping vif->mac)\n");
+			vif->has_rand_mac = false;
+			memset(vif->random_mac, 0, ETH_ALEN);
+			dev_addr_set(dev, vif->mac);
+			return 0;
+		}
 		vif->has_rand_mac = true;
 		memcpy(vif->random_mac, sa->sa_data, ETH_ALEN);
 		dev_addr_set(dev, sa->sa_data);
-		if (vif->state & VIF_STATE_OPEN) {
-#ifdef CONFIG_SPRD_WLAN_DEBUG
-			netdev_info(dev, "set random mac(%pM) to cp2\n", sa->sa_data);
-#else
-			netdev_info(dev, "set random mac(%02x:%02x:%02x:%02x:xx:xx) to cp2\n",
-				    sa->sa_data[0], sa->sa_data[1], sa->sa_data[2], sa->sa_data[3]);
-#endif
-			ret = sprd_set_random_mac(vif->priv, vif,
-						  SPRD_CONNECT_RANDOM_ADDR,
-						  vif->random_mac);
-			if (ret) {
-				netdev_err(dev, "%s set station/gc random mac error\n",
-					   __func__);
-				return -EFAULT;
-			}
-		}
 	} else {
 		vif->has_rand_mac = false;
 		netdev_info(dev, "need clear random mac\n");

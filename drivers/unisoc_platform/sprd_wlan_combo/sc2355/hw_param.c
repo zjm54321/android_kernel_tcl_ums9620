@@ -511,8 +511,8 @@ int sc2355_get_nvm_table(struct sprd_priv *priv, struct wifi_conf_t *p)
 	} else if (wcn_get_chip_type() == WCN_CHIP_ID_AB) {
 		wl_info("%s, chip id of marlin3 lite is %d, open %s\n",
 			__func__, wcn_get_chip_type(),
-			SYSTEM_WIFI_XPE_CONFIG_FILE);
-		return hw_param_nvm_parse(priv, SYSTEM_WIFI_XPE_CONFIG_FILE, (void *)p);
+			SYSTEM_WIFI_CONFIG_FILE);
+		return hw_param_nvm_parse(priv, SYSTEM_WIFI_CONFIG_FILE, (void *)p);
 	}
 	if (prj_name !=NULL && (strncmp(prj_name,"22716",5) ==0 )) {
 		printk("[kernel] SYSTEM_WIFI_CONFIG_FILE_HULK 22716");

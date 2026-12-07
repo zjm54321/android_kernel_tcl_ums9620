@@ -1558,15 +1558,7 @@ void sc2355_download_hw_param(struct sprd_priv *priv)
 		ret = cmdevt_download_ini(priv, wifi_data->rf_config.rf_data,
 					  wifi_data->rf_config.rf_data_len, SEC3);
 		if (ret) {
-			wl_err
-			    ("download the third section of ini fail,ret=%d\n", ret);
-			kfree(wifi_data);
-			wifi_data = NULL;
-			if (dt_configs->enable_chr)
-				sprd_chr_report_open_error(EVT_CHR_OPEN_ERR, OPEN_ERR_DOWNLOAD_INI);
-			sc2355_assert_cmd(priv, CMD_DOWNLOAD_INI,
-					  DOWNLOAD_INI_DATA_FAILED);
-			return;
+			wl_err("download the third section of ini fail,ret=%d (continuing)\n", ret);
 		}
 	}
 
@@ -1915,13 +1907,7 @@ void sc2355_sipc_download_hw_param(struct sprd_priv *priv)
 		ret = cmdevt_download_ini(priv, wifi_data->rf_config.rf_data,
 				wifi_data->rf_config.rf_data_len, SEC3);
 		if (ret) {
-			wl_err("download the third section of ini fail,return\n");
-			kfree(wifi_data);
-			wifi_data = NULL;
-			if (dt_configs->enable_chr)
-				sprd_chr_report_open_error(EVT_CHR_OPEN_ERR, OPEN_ERR_DOWNLOAD_INI);
-			sc2355_assert_cmd(priv, CMD_DOWNLOAD_INI, LOAD_INI_DATA_FAILED);
-			return;
+			wl_err("download the third section of ini fail,ret=%d (continuing)\n", ret);
 		}
 	}
 	wl_info("download the 4th section of config file\n");
