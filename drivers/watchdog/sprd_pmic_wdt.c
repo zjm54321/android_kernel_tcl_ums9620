@@ -346,6 +346,20 @@ out:
 		kthread_stop(feed_task);
 }
 
+static const char *sprd_pmic_wdt_get_bootarg(const char *cmdline,
+					  const char *sprdboot_name,
+					  const char *androidboot_name)
+{
+	const char *value;
+
+	value = strstr(cmdline, sprdboot_name);
+	if (value)
+		return value + strlen(sprdboot_name);
+
+	value = strstr(cmdline, androidboot_name);
+	return value ? value + strlen(androidboot_name) : NULL;
+}
+
 static bool sprd_pmic_wdt_en(const char *wdten_name)
 {
 	struct device_node *cmdline_node;
@@ -366,23 +380,25 @@ static bool sprd_pmic_wdt_en(const char *wdten_name)
 		if (!ret) {
 			switch (i) {
 			case SPRD_WDT_EN:
-				wdten_name_p = strstr(cmd_line, "sprdboot.wdten=");
+				wdten_name_p = sprd_pmic_wdt_get_bootarg(cmd_line,
+					"sprdboot.wdten=", "androidboot.wdten=");
 				if (!wdten_name_p) {
-					pr_err("sprd_pmic_wdt can't find sprdboot.wdten\n");
+					pr_err("sprd_pmic_wdt can't find wdten bootarg\n");
 					return false;
 				}
-				sscanf(wdten_name_p, "sprdboot.wdten=%8s", wdten_value);
+				sscanf(wdten_name_p, "%8s", wdten_value);
 				if (strncmp(wdten_value, SPRD_PMIC_WDTEN_MAGIC,
 					    strlen(SPRD_PMIC_WDTEN_MAGIC)))
 					return false;
 				break;
 			case SPRD_DSWDT_EN:
-				wdten_name_p = strstr(cmd_line, "sprdboot.dswdten=");
+				wdten_name_p = sprd_pmic_wdt_get_bootarg(cmd_line,
+					"sprdboot.dswdten=", "androidboot.dswdten=");
 				if (!wdten_name_p) {
-					pr_err("sprd_pmic_wdt can't find sprdboot.dswdten\n");
+					pr_err("sprd_pmic_wdt can't find dswdten bootarg\n");
 					return false;
 				}
-				sscanf(wdten_name_p, "sprdboot.dswdten=%8s", wdten_value);
+				sscanf(wdten_name_p, "%8s", wdten_value);
 				if (strncmp(wdten_value, SPRD_DSWDTEN_MAGIC,
 					    strlen(SPRD_DSWDTEN_MAGIC)))
 					return false;
@@ -400,7 +416,7 @@ static bool sprd_pmic_wdt_en(const char *wdten_name)
 static bool sprd_pmic_wdt_get_normal_mode(void)
 {
 	struct device_node *cmdline_node;
-	const char *cmdline;
+	const char *cmdline, *mode;
 	int ret;
 
 	cmdline_node = of_find_node_by_path("/chosen");
@@ -410,12 +426,13 @@ static bool sprd_pmic_wdt_get_normal_mode(void)
 		return false;
 	}
 
-	if (strstr(cmdline, "sprdboot.mode=normal"))
-		return true;
-	else if (strstr(cmdline, "sprdboot.mode=alarm"))
-		return true;
-	else
+	mode = sprd_pmic_wdt_get_bootarg(cmdline,
+		"sprdboot.mode=", "androidboot.mode=");
+	if (!mode)
 		return false;
+
+	return !strncmp(mode, "normal", strlen("normal")) ||
+	       !strncmp(mode, "alarm", strlen("alarm"));
 }
 
 static inline void sprd_pmic_wdt_lock(struct sprd_pmic_wdt *pmic_wdt)

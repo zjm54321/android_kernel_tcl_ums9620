@@ -424,6 +424,8 @@ EXPORT_SYMBOL(unisoc_virt_to_phys);
 int minidump_save_extend_information(const char *name, unsigned long paddr_start,
 								unsigned long paddr_end)
 {
+	return 0;
+#if 0
 
 	int i, j, index;
 	struct section_info *extend_section;
@@ -500,6 +502,7 @@ int minidump_save_extend_information(const char *name, unsigned long paddr_start
 	sprd_minidump_info->section_info_total.total_num++;
 	mutex_unlock(&section_mutex);
 	return 0;
+#endif
 }
 EXPORT_SYMBOL(minidump_save_extend_information);
 
@@ -520,6 +523,8 @@ EXPORT_SYMBOL(minidump_save_extend_information);
 int minidump_change_extend_information(const char *name, unsigned long paddr_start,
 		unsigned long paddr_end)
 {
+	return 0;
+#if 0
 	int i;
 	char str_name[SECTION_NAME_MAX];
 
@@ -544,6 +549,7 @@ int minidump_change_extend_information(const char *name, unsigned long paddr_sta
 	sprd_minidump_info->section_info_total.section_info[i].section_end_paddr = paddr_end;
 
 	return 0;
+#endif
 }
 EXPORT_SYMBOL(minidump_change_extend_information);
 void handle_android_debug_symbol(void)
@@ -1950,6 +1956,9 @@ static int per_cpu_funcs_init(void)
 //pure_initcall(per_cpu_funcs_init);
 static int sysdump_sysctl_init(void)
 {
+	/* T508N bring-up: stub init to keep exported symbols without touching 0x80001000/PMIC */
+	return 0;
+#if 0
 	struct proc_dir_entry *sysdump_proc;
 
 	sysdump_sysctl_hdr =
@@ -1987,6 +1996,7 @@ static int sysdump_sysctl_init(void)
 #endif
 
 	return 0;
+#endif
 }
 void sysdump_sysctl_exit(void)
 {

@@ -493,7 +493,7 @@ static int __init apsys_dvfs_register(void)
 	ret = platform_driver_register(&apsys_dvfs_driver);
 	if (n6pro_AA_flag) {
 		pr_warn("%s: n6pro aa does not need dvfs, skip other probe\n", __func__);
-		return -1;
+		return 0;
 	}
 
 	for (i = 0; i < ARRAY_SIZE(sprd_apsys_dvfs_drivers); i++) {

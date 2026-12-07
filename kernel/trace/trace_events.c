@@ -2536,6 +2536,8 @@ event_create_dir(struct dentry *parent, struct trace_event_file *file)
 	 * If the trace point header did not define TRACE_SYSTEM
 	 * then the system would be called "TRACE_SYSTEM".
 	 */
+	if (!call || !call->class || !call->class->system)
+		return 0;
 	if (strcmp(call->class->system, TRACE_SYSTEM) != 0) {
 		d_events = event_subsystem_dir(tr, call->class->system, file, parent);
 		if (!d_events)

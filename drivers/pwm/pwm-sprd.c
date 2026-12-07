@@ -367,6 +367,7 @@ static int sprd_pwm_remove(struct platform_device *pdev)
 static const struct of_device_id sprd_pwm_of_match[] = {
 	{ .compatible = "sprd,ums512-pwm", 	.data = (void *)&sharkl5pro_data},
 	{ .compatible = "sprd,ums9620-pwm", 	.data = (void *)&qogirn6pro_data},
+	{ .compatible = "sprd,qogirn6pro-pwm", 	.data = (void *)&qogirn6pro_data},
 	{ },
 };
 MODULE_DEVICE_TABLE(of, sprd_pwm_of_match);

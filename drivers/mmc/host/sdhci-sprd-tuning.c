@@ -70,9 +70,12 @@ void sprd_host_tuning_info_dump(struct sdhci_host *host)
 	struct sprd_host_tuning_info *info;
 	u32 i;
 
+	if ((unsigned int)host->mmc->index >= ARRAY_SIZE(sprd_tuning_info))
+		return;
 	info = &sprd_tuning_info[host->mmc->index];
 
-	for (i = 0; i <= info->cur_idx; i++) {
+	for (i = 0; i < ARRAY_SIZE(info->send_cmd_result) &&
+		i <= info->cur_idx; i++) {
 		pr_err("%s: %3dth tuning: %s 0x10:%08x 0x24:%08x 0x30:%08x 0x204:%08x\n",
 			mmc_hostname(host->mmc),
 			i,
@@ -88,9 +91,13 @@ void sprd_host_tuning_info_update_index(struct sdhci_host *host, int index)
 {
 	struct sprd_host_tuning_info *info;
 
+	if ((unsigned int)host->mmc->index >= ARRAY_SIZE(sprd_tuning_info))
+		return;
 	info = &sprd_tuning_info[host->mmc->index];
 
-	info->cur_idx = index;
+	/* Invalid diagnostic indices must not overwrite the last valid slot. */
+	info->cur_idx = index < 0 || index >= MMC_TUNING_RANGE ?
+		MMC_TUNING_RANGE : index;
 }
 
 void sprd_host_tuning_info_update_intstatus(struct sdhci_host *host)
@@ -98,7 +105,11 @@ void sprd_host_tuning_info_update_intstatus(struct sdhci_host *host)
 	struct sprd_host_tuning_info *info;
 	u32 int_status;
 
+	if ((unsigned int)host->mmc->index >= ARRAY_SIZE(sprd_tuning_info))
+		return;
 	info = &sprd_tuning_info[host->mmc->index];
+	if (info->cur_idx >= ARRAY_SIZE(info->send_cmd_result))
+		return;
 
 	int_status = sdhci_readl(host, SDHCI_INT_STATUS);
 	if (int_status & SDHCI_INT_ERROR_MASK)
@@ -225,4 +236,3 @@ int mmc_send_tuning_pattern(struct mmc_host *host, u32 opcode, int *cmd_error, u
 out:
 	return err;
 }
-
