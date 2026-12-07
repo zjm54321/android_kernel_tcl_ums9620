@@ -936,6 +936,20 @@ asmlinkage __visible void __init __no_sanitize_address start_kernel(void)
 	pr_notice("%s", linux_banner);
 	early_security_init();
 	setup_arch(&command_line);
+#ifdef CONFIG_T508N_SLOT_B_SUPER
+	/* Use slot B logical partitions without changing the boot slot. */
+	{
+		char *s = strstr(boot_command_line, "androidboot.slot_suffix=_a");
+
+		if (s)
+			s[sizeof("androidboot.slot_suffix=_") - 1] = 'b';
+		if (command_line) {
+			s = strstr(command_line, "androidboot.slot_suffix=_a");
+			if (s)
+				s[sizeof("androidboot.slot_suffix=_") - 1] = 'b';
+		}
+	}
+#endif
 	setup_boot_config();
 	setup_command_line(command_line);
 	setup_nr_cpu_ids();

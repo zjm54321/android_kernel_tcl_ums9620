@@ -201,6 +201,15 @@ config LOCALVERSION_AUTO
 
 	  which is done within the script "scripts/setlocalversion".)
 
+config T508N_SLOT_B_SUPER
+	bool "Use slot B logical partitions on the TCL T508N"
+	default n
+	help
+	  Change androidboot.slot_suffix=_a to androidboot.slot_suffix=_b
+	  on the kernel command line so a kernel booted from boot_a mounts
+	  the clean _b logical partitions in super, leaving the stock
+	  boot_b partition untouched.
+
 config BUILD_SALT
 	string "Build ID Salt"
 	default ""
