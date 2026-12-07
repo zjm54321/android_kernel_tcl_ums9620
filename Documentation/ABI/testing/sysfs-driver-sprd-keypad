@@ -1,0 +1,10 @@
+What:		/sys/bus/platform/devices/.../debounce_interval
+Date:		December 2026
+Description:
+		Read or update the Spreadtrum matrix keypad hardware debounce
+		interval in milliseconds. Writes accept decimal integers from
+		1 to 100, inclusive. The initial value comes from the device tree.
+		The hardware counter quantizes the requested interval according
+		to the matrix dimensions and scan clock. The selected interval
+		is retained across suspend and resume; restoring it after boot
+		is the responsibility of userspace.
