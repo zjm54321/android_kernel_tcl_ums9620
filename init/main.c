@@ -937,8 +937,9 @@ asmlinkage __visible void __init __no_sanitize_address start_kernel(void)
 	early_security_init();
 	setup_arch(&command_line);
 #ifdef CONFIG_T508N_SLOT_B_SUPER
-	/* Use slot B logical partitions without changing the boot slot. */
-	{
+	/* Redirect slot _a logical mounts to _b only when enabled via vendor_boot cmdline. */
+	if (strstr(boot_command_line, "t508n.slot_b_super=1") ||
+	    (command_line && strstr(command_line, "t508n.slot_b_super=1"))) {
 		char *s = strstr(boot_command_line, "androidboot.slot_suffix=_a");
 
 		if (s)
