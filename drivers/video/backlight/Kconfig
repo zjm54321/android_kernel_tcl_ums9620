@@ -432,6 +432,15 @@ config BACKLIGHT_GPIO
 	  If you have a LCD backlight adjustable by GPIO, say Y to enable
 	  this driver.
 
+config BACKLIGHT_SPRD_GPIO_1WIRE
+	tristate "Spreadtrum T508N one-wire GPIO backlight"
+	depends on GPIOLIB && OF
+	help
+	  Enable the pulse-controlled GPIO backlight used on the TCL T508N.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called sprd_gpio_1wire_bl.
+
 config BACKLIGHT_LV5207LP
 	tristate "Sanyo LV5207LP Backlight"
 	depends on I2C
