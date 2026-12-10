@@ -54,6 +54,16 @@
 		};
 	};
 
+	torch-leds {
+		compatible = "gpio-leds";
+
+		torch {
+			label = "torch";
+			gpios = <&ap_gpio 112 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
+	};
+
 	sprd_uid: sprd-uid {
 		compatible = "sprd,uid";
 		nvmem-cells = <&uid_start>, <&uid_end>;
@@ -472,7 +482,6 @@
 		sprd,preflash-level = <128>;
 		sprd,highlight-level = <128>;
 		sprd,lvfm-enable = <1>;
-		flash-torch-en-gpios = <&ap_gpio 112 GPIO_ACTIVE_HIGH>;
 		flash-chip-en-gpios = <&ap_gpio 119 GPIO_ACTIVE_HIGH>;
 		flash-en-gpios = <&ap_gpio 111 GPIO_ACTIVE_HIGH>;
 		flash-sync-gpios = <&ap_gpio 59 GPIO_ACTIVE_HIGH>;

@@ -47,9 +47,9 @@
 			};
 		};
 
-		led-controller@1b88 {
-			compatible = "sprd,ump9620-keypad-led";
-			reg = <0x1b88>, <0x1b8c>;
+		led-controller@2388 {
+			compatible = "sprd,ump9620-keypad-led", "sprd,sc27xx-keypad-led";
+			reg = <0x2388>, <0x238c>;
 		};
 
 		rtc@200 {
