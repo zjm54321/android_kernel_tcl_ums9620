@@ -197,6 +197,7 @@
 	cm-cp-taper-current = <1000000>;
 	cm-chargers = "bq2560x_charger";
 	cm-fuel-gauge = "sc27xx-fgu";
+	cm-thermal-zone = "board-thmzone";
 	cm-battery-cold = <200>;
 	cm-battery-cold-in-minus;
 	cm-battery-hot = <800>;
