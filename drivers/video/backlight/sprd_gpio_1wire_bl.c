@@ -28,8 +28,9 @@ struct sprd_gpio_1wire_bl {
 static int sprd_gpio_1wire_bl_update_status(struct backlight_device *bd)
 {
 	struct sprd_gpio_1wire_bl *bl = bl_get_data(bd);
-	int level = DIV_ROUND_UP(backlight_get_brightness(bd),
-				 SPRD_1WIRE_BRIGHTNESS_STEP);
+	int brightness = backlight_get_brightness(bd);
+	int level = brightness ? (SPRD_1WIRE_LEVELS + 1 -
+		DIV_ROUND_UP(brightness, SPRD_1WIRE_BRIGHTNESS_STEP)) : 0;
 	unsigned long flags;
 	int pulses;
 

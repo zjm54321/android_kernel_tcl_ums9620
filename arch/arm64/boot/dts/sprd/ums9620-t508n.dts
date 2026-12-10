@@ -136,6 +136,14 @@
 	status = "okay";
 };
 
+/* Mali-G57 platform driver toggles DCDC_GPU (0x201c bit 3) directly outside
+ * Linux regulator core; keep vddgpu disabled like stock so regulator_init_complete
+ * at t=30s never cuts GPU power mid-AXI transaction.
+ */
+&vddgpu {
+	status = "disabled";
+};
+
 &dsi {
 	#address-cells = <1>;
 	#size-cells = <0>;

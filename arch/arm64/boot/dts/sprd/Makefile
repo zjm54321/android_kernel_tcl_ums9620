@@ -123,4 +123,4 @@ endif # CONFIG_DTB_ORIGINAL
 
 dtb-$(CONFIG_ARCH_SPRD) += ums9620-t508n.dtb ums9620-t508n-overlay.dtbo
 ums9620-t508n-overlay.dtbo-base := ums9620-t508n.dtb
-DTC_FLAGS_ums9620-t508n += -@
+override DTC_FLAGS_ums9620-t508n += -@

@@ -27,7 +27,7 @@ enum sc27xx_pmic_kpled_mode {
 	SC27XX_KPLED_LDO_MODE,
 };
 
-#define SC27XX_KPLED_RUN_MODE	SC27XX_KPLED_LDO_MODE
+#define SC27XX_KPLED_RUN_MODE	SC27XX_KPLED_CURRENT_MODE
 
 /* sc27xx keypad backlight */
 struct sc27xx_kpled {
