@@ -144,6 +144,14 @@
 	status = "disabled";
 };
 
+/* Stock T508N Android 13 SML/BL31 firmware exposes only core-sleep and cluster-pd
+ * PSCI idle states; disable affinity-level-2 APSYS_PD (0x02010000) to prevent
+ * deep-sleep wake lockups (Sleep-of-Death).
+ */
+&APSYS_PD {
+	status = "disabled";
+};
+
 &dsi {
 	#address-cells = <1>;
 	#size-cells = <0>;
