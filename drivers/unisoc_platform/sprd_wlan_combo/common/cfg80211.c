@@ -159,11 +159,15 @@ static void cfg80211_do_work(struct work_struct *work)
 						     sprd_work->len);
 			break;
 		case SPRD_WORK_MC_FILTER:
-			if (vif->mc_filter->mc_change)
-				sprd_set_mc_filter(priv, vif,
-						   vif->mc_filter->subtype,
-						   vif->mc_filter->mac_num,
-						   vif->mc_filter->mac_addr);
+			if (sprd_work->len >= 2) {
+				u8 subtype = sprd_work->data[0];
+				u8 mac_num = sprd_work->data[1];
+
+				if (sprd_work->len >= 2 + mac_num * ETH_ALEN)
+					sprd_set_mc_filter(priv, vif, subtype,
+							   mac_num,
+							   sprd_work->data + 2);
+			}
 			break;
 		case SPRD_WORK_NOTIFY_IP:
 			sprd_notify_ip(priv, vif, SPRD_IPV6, sprd_work->data);

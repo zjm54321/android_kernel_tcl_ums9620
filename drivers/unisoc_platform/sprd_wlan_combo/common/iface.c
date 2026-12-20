@@ -827,6 +827,20 @@ len_err:
 	return -EINVAL;
 }
 
+static void iface_update_mc_filter_locked(struct net_device *ndev);
+
+static void iface_sync_mc_filter(struct net_device *ndev)
+{
+	struct sprd_vif *vif = netdev_priv(ndev);
+
+	if (!vif->mc_filter || !(vif->priv->fw_capa & SPRD_CAPA_MC_FILTER))
+		return;
+
+	netif_addr_lock_bh(ndev);
+	iface_update_mc_filter_locked(ndev);
+	netif_addr_unlock_bh(ndev);
+}
+
 static int iface_priv_cmd_ccn1(struct net_device *ndev,
 			       struct android_wifi_priv_cmd priv_cmd, char *command)
 {
@@ -867,8 +881,18 @@ static int iface_priv_cmd_ccn1(struct net_device *ndev,
 		/* To pass vts test, for details, please see Bug 1881011*/
 		ret = 0;
 	} else if (!strncasecmp(command, CMD_RX_FILTER, strlen(CMD_RX_FILTER))) {
-		netdev_info(ndev, "%s received command RXFILTER", __func__);
-		/* To pass vts test, for details, please see Bug 2910563*/
+		netdev_info(ndev, "%s received command %s\n", __func__, command);
+		if (vif->mc_filter) {
+			if (!strncasecmp(command, "RXFILTER-STOP",
+					 strlen("RXFILTER-STOP"))) {
+				vif->mc_filter->rx_filter_paused = true;
+				iface_sync_mc_filter(ndev);
+			} else if (!strncasecmp(command, "RXFILTER-START",
+						strlen("RXFILTER-START"))) {
+				vif->mc_filter->rx_filter_paused = false;
+				iface_sync_mc_filter(ndev);
+			}
+		}
 		ret = 0;
 	} else {
 		netdev_err(ndev, "%s command not support\n", __func__);
@@ -942,6 +966,7 @@ static int iface_set_power_save(struct net_device *ndev, void __user *data)
 
 		priv->is_screen_off = value;
 		ret = sprd_power_save(priv, vif, SPRD_SCREEN_ON_OFF, value);
+		iface_sync_mc_filter(ndev);
 	} else if (!strncasecmp(command, CMD_SET_FCC_CHANNEL,
 				strlen(CMD_SET_FCC_CHANNEL))) {
 		skip = strlen(CMD_SET_FCC_CHANNEL) + 1;
@@ -1233,82 +1258,113 @@ static int iface_set_mac(struct net_device *dev, void *addr)
 	return 0;
 }
 
-static bool iface_mac_addr_changed(struct net_device *ndev)
+static bool iface_mc_addr_valid(const u8 *addr)
 {
-	struct sprd_vif *vif = netdev_priv(ndev);
-	struct netdev_hw_addr *ha;
-	u8 mc_count, index;
-	u8 *mac_addr;
-	bool found;
-
-	mc_count = netdev_mc_count(ndev);
-
-	if (mc_count != vif->mc_filter->mac_num)
-		return true;
-
-	mac_addr = vif->mc_filter->mac_addr;
-	netdev_for_each_mc_addr(ha, ndev) {
-		found = false;
-		for (index = 0; index < vif->mc_filter->mac_num; index++) {
-			if (!memcmp(ha->addr, mac_addr, ETH_ALEN)) {
-				found = true;
-				break;
-			}
-			mac_addr += ETH_ALEN;
-		}
-
-		if (!found)
-			return true;
-	}
-	return false;
+	return (addr[0] == 0x33 && addr[1] == 0x33) ||
+	       (addr[0] == 0x01 && addr[1] == 0x00 &&
+		addr[2] == 0x5e && addr[3] <= 0x7f);
 }
 
-static void iface_set_multicast(struct net_device *ndev)
+static bool iface_mc_addr_keep_screen_off(const u8 *addr)
+{
+	/* Keep only IPv6 solicited-node multicast (33:33:ff:xx:xx:xx) while
+	 * screen is off so unicast IPv6 Neighbor Discovery stays reachable
+	 * while All-Nodes MLD/RA (33:33:00:00:00:01) and IPv4 IGMP/mDNS
+	 * multicast wakeups are dropped in Wi-Fi firmware.
+	 */
+	return addr[0] == 0x33 && addr[1] == 0x33 && addr[2] == 0xff;
+}
+
+static void iface_update_mc_filter_locked(struct net_device *ndev)
 {
 	struct sprd_vif *vif = netdev_priv(ndev);
 	struct sprd_priv *priv = vif->priv;
 	struct sprd_work *work;
 	struct netdev_hw_addr *ha;
-	u8 mc_count;
-	u8 *mac_addr;
+	u8 new_addrs[32 * ETH_ALEN];
+	u8 max_addrs;
+	u8 new_num = 0;
+	bool filter_strict;
+	bool changed = false;
 
-	mc_count = netdev_mc_count(ndev);
-	netdev_info(ndev, "%s multicast address num: %d\n", __func__, mc_count);
-	if (mc_count > priv->max_mc_mac_addrs)
+	if (!vif->mc_filter || !priv->max_mc_mac_addrs)
 		return;
 
-	vif->mc_filter->mc_change = false;
-	if ((ndev->flags & IFF_MULTICAST) && (iface_mac_addr_changed(ndev))) {
-		mac_addr = vif->mc_filter->mac_addr;
+	max_addrs = min_t(u8, priv->max_mc_mac_addrs, 32);
+	filter_strict = (priv->is_screen_off == 1) &&
+			!vif->mc_filter->rx_filter_paused;
+
+	if (ndev->flags & IFF_MULTICAST) {
 		netdev_for_each_mc_addr(ha, ndev) {
-			netdev_dbg(ndev, "%s set mac: %pM\n", __func__,
-				    ha->addr);
-			if ((ha->addr[0] != 0x33 || ha->addr[1] != 0x33) &&
-			    (ha->addr[0] != 0x01 || ha->addr[1] != 0x00 ||
-			     ha->addr[2] != 0x5e || ha->addr[3] > 0x7f)) {
-				netdev_info(ndev, "%s invalid addr\n",
-					    __func__);
-				return;
-			}
-			ether_addr_copy(mac_addr, ha->addr);
-			mac_addr += ETH_ALEN;
+			if (!iface_mc_addr_valid(ha->addr))
+				continue;
+			if (filter_strict &&
+			    !iface_mc_addr_keep_screen_off(ha->addr))
+				continue;
+			if (new_num >= max_addrs)
+				break;
+			ether_addr_copy(new_addrs + new_num * ETH_ALEN,
+					ha->addr);
+			new_num++;
 		}
-		vif->mc_filter->mac_num = mc_count;
-		vif->mc_filter->mc_change = true;
-	} else if (!(ndev->flags & IFF_MULTICAST) && vif->mc_filter->mac_num) {
-		vif->mc_filter->mac_num = 0;
-		vif->mc_filter->mc_change = true;
+		if (filter_strict && new_num == 0) {
+			/* Firmware rejects num == 0 with ARG_ERROR; program
+			 * our own solicited-node multicast MAC so non-matching
+			 * multicast groups are still filtered in hardware.
+			 */
+			new_addrs[0] = 0x33;
+			new_addrs[1] = 0x33;
+			new_addrs[2] = 0xff;
+			new_addrs[3] = vif->mac[3];
+			new_addrs[4] = vif->mac[4];
+			new_addrs[5] = vif->mac[5];
+			new_num = 1;
+		}
 	}
 
-	work = sprd_alloc_work(0);
+	if (new_num == 0) {
+		/* Firmware rejects CMD_MULTICAST_FILTER with num == 0 */
+		vif->mc_filter->mac_num = 0;
+		vif->mc_filter->mc_change = false;
+		return;
+	}
+
+	if (new_num != vif->mc_filter->mac_num ||
+	    memcmp(new_addrs, vif->mc_filter->mac_addr,
+		   new_num * ETH_ALEN) != 0) {
+		memcpy(vif->mc_filter->mac_addr, new_addrs,
+		       new_num * ETH_ALEN);
+		vif->mc_filter->mac_num = new_num;
+		vif->mc_filter->subtype = SPRD_RX_MODE_MULTICAST;
+		vif->mc_filter->mc_change = true;
+		changed = true;
+	} else {
+		vif->mc_filter->mc_change = false;
+	}
+
+	if (!changed)
+		return;
+
+	netdev_info(ndev, "%s multicast filter: %d/%d addrs (screen_off=%d paused=%d)\n",
+		    __func__, new_num, netdev_mc_count(ndev),
+		    priv->is_screen_off, vif->mc_filter->rx_filter_paused);
+
+	work = sprd_alloc_work(2 + new_num * ETH_ALEN);
 	if (!work) {
 		netdev_err(ndev, "%s out of memory\n", __func__);
 		return;
 	}
 	work->vif = vif;
 	work->id = SPRD_WORK_MC_FILTER;
-	vif->mc_filter->subtype = SPRD_RX_MODE_MULTICAST;
-	sprd_queue_work(vif->priv, work);
+	work->data[0] = SPRD_RX_MODE_MULTICAST;
+	work->data[1] = new_num;
+	memcpy(work->data + 2, new_addrs, new_num * ETH_ALEN);
+	sprd_queue_work(priv, work);
+}
+
+static void iface_set_multicast(struct net_device *ndev)
+{
+	iface_update_mc_filter_locked(ndev);
 }
 
 static struct net_device_ops sprd_netdev_ops = {

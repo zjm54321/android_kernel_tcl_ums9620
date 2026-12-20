@@ -116,6 +116,7 @@ struct sync_api_verion_t {
 
 struct sprd_mc_filter {
 	bool mc_change;
+	bool rx_filter_paused;
 	u8 subtype;
 	u8 mac_num;
 	u8 mac_addr[];
