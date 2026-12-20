@@ -127,9 +127,7 @@ int asoc_sprd_register_card(struct device *dev, struct snd_soc_card *card)
 		return -EPROBE_DEFER;
 	}
 	ret = devm_snd_soc_register_card(dev, card);
-	if (ret)
-		sprd_agdsp_access_disable();
-	/* Keep AGCP access enabled on 5.4-DT devices lacking power-domains = <&agdsp_pd> */
+	sprd_agdsp_access_disable();
 	return ret;
 }
 EXPORT_SYMBOL(asoc_sprd_register_card);
