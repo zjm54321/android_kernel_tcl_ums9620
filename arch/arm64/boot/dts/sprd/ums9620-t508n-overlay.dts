@@ -538,7 +538,14 @@
 	status = "okay";
 };
 
+&power_controller {
+	vddvbus: otg-vbus {
+		regulator-name = "vddvbus";
+	};
+};
+
 &usb3 {
+	vbus-supply = <&vddvbus>;
 	extcon = <&extcon_gpio>, <&pmic_typec>;
 	status = "okay";
 };
@@ -548,6 +555,7 @@
 };
 
 &pmic_pd {
+	vbus-supply = <&vddvbus>;
 	sprd,syscon-aon-apb = <&aon_apb_regs>;
 	status = "okay";
 

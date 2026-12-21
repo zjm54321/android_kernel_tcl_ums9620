@@ -211,7 +211,11 @@ static int __init sprd_usbm_event_driver_init(void)
 		RAW_INIT_NOTIFIER_HEAD(&usb_event->nh[index]);
 	usb_event_sprd = usb_event;
 
-	register_trace_android_vh_usb_new_device_added(usb_new_device_added, NULL);
+	/* Without a SPRD MUSB controller, keep USB audio on xHCI. The
+	 * handoff hook aborts normal enumeration before device_add().
+	 */
+	if (IS_ENABLED(CONFIG_USB_MUSB_SPRD))
+		register_trace_android_vh_usb_new_device_added(usb_new_device_added, NULL);
 	return 0;
 }
 
