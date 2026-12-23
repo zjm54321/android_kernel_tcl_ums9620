@@ -181,11 +181,8 @@ static ssize_t apipe_read(struct file *filp,
 				apipe_dev->rwait,
 				!kfifo_is_empty(kfifo) ||
 				apipe_dev->force_wakeup_r);
-		if (ret < 0) {
-			dev_err(apipe_dev->dev,
-				"wait interrupted!\n");
-			break;
-		}
+		if (ret < 0)
+			return ret;
 	}
 	return copied;
 }
@@ -228,11 +225,8 @@ static ssize_t apipe_write(struct file *filp,
 			apipe_dev->wwait,
 			!kfifo_is_full(kfifo) ||
 			apipe_dev->force_wakeup_w);
-		if (ret < 0) {
-			dev_err(apipe_dev->dev,
-				"wait interrupted!\n");
-			break;
-		}
+		if (ret < 0)
+			return ret;
 	}
 	return ret;
 }
