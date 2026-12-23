@@ -594,6 +594,7 @@ static int sc27xx_pd_set_vbus(struct tcpc_dev *tcpc, bool on, bool charge)
 		if (!pd->vbus) {
 			pd->vbus = devm_regulator_get_optional(pd->dev, "vbus");
 			if (IS_ERR(pd->vbus)) {
+				ret = PTR_ERR(pd->vbus);
 				dev_err(pd->dev, "failed to get vbus supply\n");
 				pd->vbus = NULL;
 				goto set_vbus_done;
@@ -602,24 +603,12 @@ static int sc27xx_pd_set_vbus(struct tcpc_dev *tcpc, bool on, bool charge)
 
 		sc27xx_pd_wait_for_i2c_set_vbus(pd);
 
-		if (on) {
-			if (!regulator_is_enabled(pd->vbus)) {
-				sprd_pd_log(pd, "set vbus on");
-				ret = regulator_enable(pd->vbus);
-				if (ret)  {
-					dev_err(pd->dev, "cannot enable vbus regulator, ret=%d\n", ret);
-					goto set_vbus_done;
-				}
-			}
-		} else {
-			if (regulator_is_enabled(pd->vbus)) {
-				sprd_pd_log(pd, "set vbus off");
-				ret = regulator_disable(pd->vbus);
-				if (ret)  {
-					dev_err(pd->dev, "cannot disable vbus regulator, ret=%d\n", ret);
-					goto set_vbus_done;
-				}
-			}
+		/* vbus_on tracks our vote, independent of the DWC3 vote. */
+		ret = on ? regulator_enable(pd->vbus) : regulator_disable(pd->vbus);
+		if (ret) {
+			dev_err(pd->dev, "cannot %s vbus regulator, ret=%d\n",
+				on ? "enable" : "disable", ret);
+			goto set_vbus_done;
 		}
 
 		pd->vbus_on = on;

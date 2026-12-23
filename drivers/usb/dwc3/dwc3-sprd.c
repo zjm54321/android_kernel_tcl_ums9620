@@ -149,6 +149,7 @@ struct dwc3_sprd {
 	bool			in_restart;
 	bool			host_recover;
 	bool			use_pdhub_c2c;
+	bool			vbus_held;
 	bool			vddgen1_cleared;
 
 	atomic_t		runtime_suspended;
@@ -658,6 +659,20 @@ static int dwc3_sprd_otg_start_peripheral(struct dwc3_sprd *sdwc, int on)
 	return 0;
 }
 
+static void dwc3_sprd_put_vbus(struct dwc3_sprd *sdwc)
+{
+	int ret;
+
+	if (!sdwc->vbus_held)
+		return;
+
+	ret = regulator_disable(sdwc->vbus);
+	if (ret)
+		dev_err(sdwc->dev, "Failed to disable vbus: %d\n", ret);
+	else
+		sdwc->vbus_held = false;
+}
+
 /**
  * dwc3_sprd_otg_start_host -  helper function for starting/stoping the host
  * controller driver.
@@ -672,32 +687,36 @@ static int dwc3_sprd_otg_start_host(struct dwc3_sprd *sdwc, int on)
 	int ret;
 	struct dwc3 *dwc = platform_get_drvdata(sdwc->dwc3);
 
-	if (!sdwc->vbus) {
-		sdwc->vbus = devm_regulator_get(sdwc->dev, "vbus");
-		if (IS_ERR_OR_NULL(sdwc->vbus)) {
-			if (!sdwc->vbus)
-				return -EPERM;
-			else
-				return -EPROBE_DEFER;
-		}
-	}
-
 	if (on) {
 		dev_info(sdwc->dev, "%s: turn on host\n", __func__);
-		if (!sdwc->use_pdhub_c2c) {
-			if (!regulator_is_enabled(sdwc->vbus)) {
-				ret = regulator_enable(sdwc->vbus);
-				if (ret) {
-					dev_err(sdwc->dev,
-						"Failed to enable vbus: %d\n", ret);
+		if (!sdwc->use_pdhub_c2c && !sdwc->vbus_held) {
+			if (!sdwc->vbus) {
+				sdwc->vbus = devm_regulator_get(sdwc->dev, "vbus");
+				if (IS_ERR(sdwc->vbus)) {
+					ret = PTR_ERR(sdwc->vbus);
+					sdwc->vbus = NULL;
 					return ret;
 				}
 			}
+
+			/* PD may already be supplying VBUS; take our own vote. */
+			ret = regulator_enable(sdwc->vbus);
+			if (ret) {
+				dev_err(sdwc->dev, "Failed to enable vbus: %d\n", ret);
+				return ret;
+			}
+			sdwc->vbus_held = true;
 		}
 
 		usb_phy_vbus_on(sdwc->ss_phy);
-		pm_runtime_get_sync(dwc->dev);
-		usb_role_switch_set_role(dwc->role_sw, USB_ROLE_HOST);
+		ret = pm_runtime_resume_and_get(dwc->dev);
+		if (ret < 0)
+			goto err_vbus;
+		ret = usb_role_switch_set_role(dwc->role_sw, USB_ROLE_HOST);
+		if (ret) {
+			pm_runtime_put_sync(dwc->dev);
+			goto err_vbus;
+		}
 		if (dwc->dr_mode == USB_DR_MODE_OTG)
 			flush_work(&dwc->drd_work);
 #if IS_ENABLED(CONFIG_SPRD_REDRIVER_PTN38003A)
@@ -708,14 +727,7 @@ static int dwc3_sprd_otg_start_host(struct dwc3_sprd *sdwc, int on)
 		sdwc->glue_dr_mode = USB_DR_MODE_HOST;
 	} else {
 		dev_info(sdwc->dev, "%s: turn off host\n", __func__);
-		if (!sdwc->use_pdhub_c2c) {
-			if (regulator_is_enabled(sdwc->vbus)) {
-				ret = regulator_disable(sdwc->vbus);
-				if (ret)
-					dev_err(sdwc->dev,
-						"Failed to disable vbus: %d\n", ret);
-			}
-		}
+		dwc3_sprd_put_vbus(sdwc);
 
 		usb_role_switch_set_role(dwc->role_sw, USB_ROLE_DEVICE);
 		flush_work(&dwc->drd_work);
@@ -730,6 +742,11 @@ static int dwc3_sprd_otg_start_host(struct dwc3_sprd *sdwc, int on)
 	}
 
 	return 0;
+
+err_vbus:
+	usb_phy_vbus_off(sdwc->ss_phy);
+	dwc3_sprd_put_vbus(sdwc);
+	return ret;
 }
 
 /**
